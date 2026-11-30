@@ -147,7 +147,7 @@ class BiasScan(BaseAnalysis):
                 volts, 1000 * sm, yerr=1000 * se, fmt="o-", ms=4, capsize=3,
                 color=ch_colors[ch], label=f"Ch {ch}")
         ax_f.legend(fontsize="small", ncols=3, framealpha=0.6)
-        ax_f.set_ylabel(r"$\sigma_{\mathrm{min}}$ [µm]")
+        ax_f.set_ylabel(r"Charge distribution $\sigma$ [µm]")
         ax_f.set_xlabel("Bias voltage [V]")
         ax_f.grid(True)
         fig_f.align_ylabels()
