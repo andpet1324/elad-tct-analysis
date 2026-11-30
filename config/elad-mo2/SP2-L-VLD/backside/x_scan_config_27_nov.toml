@@ -1,0 +1,55 @@
+# Example config, every key is optional and shown here with its default.
+# Unknown keys are an error.
+
+# Cleaning steps in order, see cleaning.py
+pipeline = ["subtract_pedestals", "remove_empty", "common_mode", "time_cut", "channel_cut"]
+
+empty_channels = [0, 63, 64, 127, 128, 191, 192, 256]
+allowance = 5
+
+# Region of interest
+chmin = 154
+chmax = 163
+
+# Channel used to find the focus
+chfocus = 155
+
+# |adc_clean| above this is a hit
+hit_threshold = 40
+
+# Delay search
+time_threshold = 30
+
+default_delay = 50
+default_time_window = 10.0
+# Just uses default values
+use_default_delay = true
+
+# Make a plot after each cleaning step for this run
+plot_run = 10
+
+chunk_size = 100
+
+xmin = 18.3
+xmax = 18.6
+
+# Pitch is positive for a backside-scan
+pitch = 0.055 # mm
+depth = 0.210 # mm
+
+eta_neighbours = 1
+
+update_config = true
+
+style = "/home/teleuser/ELAD/tct/elad-tct-analysis/config/paper-style.mplstyle"
+
+# Systematic errors on the Standa stages
+xerr = 0.00125 # 1.25 micron
+zerr = 0.00125 # 1.25 micron
+
+# Peak shape fitted in x for the sigma: "box_gaussian" or "gaussian"
+fit_model = "box_gaussian"
+
+# Channel to x position [mm]. Written by x-scan.py, other scans can use it as cfg.ch_to_x
+ch_to_x = {158 = 18.339940593526368, 159 = 18.396656461577997, 160 = 18.45337232962963, 161 = 18.510088197681263, 162 = 18.566804065732892}
+ch_to_x_corr = {158 = 18.334792989371472, 159 = 18.389792989371472, 160 = 18.44479298937147, 161 = 18.49979298937147, 162 = 18.55479298937147}

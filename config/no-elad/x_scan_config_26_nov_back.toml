@@ -1,5 +1,3 @@
-# Example config, every key is optional and shown here with its default.
-# Unknown keys are an error.
 
 # Cleaning steps in order, see cleaning.py
 pipeline = ["subtract_pedestals", "remove_empty", "common_mode", "time_cut", "channel_cut"]
@@ -17,7 +15,7 @@ chfocus = 162
 # Angle correction
 
 # |adc_clean| above this is a hit
-hit_threshold = 40
+hit_threshold = 20
 
 # Delay search
 time_threshold = 40
@@ -52,8 +50,8 @@ xerr = 0.00125 # 1.25 micron
 zerr = 0.00125 # 1.25 micron
 
 # Peak shape fitted in x for the sigma: "box_gaussian" or "gaussian"
-fit_model = "gaussian"
+fit_model = "box_gaussian"
 
 # Channel to x position [mm]. Written by x-scan.py, other scans can use it as cfg.ch_to_x
-ch_to_x = {156 = 20.931422254774304, 157 = 20.9872889412774, 158 = 21.043155627780493, 159 = 21.099022314283584, 160 = 21.154889000786675, 161 = 21.21075568728977, 162 = 21.266622373792863, 163 = 21.322489060295954, 164 = 21.378355746799045}
-ch_to_x_corr = {156 = 20.936622373792865, 157 = 20.991622373792865, 158 = 21.046622373792864, 159 = 21.101622373792864, 160 = 21.156622373792864, 161 = 21.211622373792864, 162 = 21.266622373792863, 163 = 21.321622373792863, 164 = 21.376622373792863}
+ch_to_x = {156 = 20.935845849033107, 157 = 20.99108416078918, 158 = 21.04632247254525, 159 = 21.101560784301324, 160 = 21.156799096057398, 161 = 21.21203740781347, 162 = 21.26727571956954, 163 = 21.32251403132561, 164 = 21.377752343081685}
+ch_to_x_corr = {156 = 20.93727571956954, 157 = 20.99227571956954, 158 = 21.04727571956954, 159 = 21.10227571956954, 160 = 21.15727571956954, 161 = 21.21227571956954, 162 = 21.26727571956954, 163 = 21.32227571956954, 164 = 21.37727571956954}

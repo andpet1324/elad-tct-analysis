@@ -1,0 +1,57 @@
+# Example config, every key is optional and shown here with its default.
+# Unknown keys are an error.
+
+# Cleaning steps in order, see cleaning.py
+pipeline = ["subtract_pedestals", "remove_empty", "common_mode", "time_cut", "channel_cut"]
+
+empty_channels = [0, 63, 64, 127, 128, 191, 192, 256]
+allowance = 5
+
+# Region of interest
+chmin = 140
+chmax = 170
+
+# Channel used to find the focus
+chfocus = 155
+
+# Angle correction
+
+# |adc_clean| above this is a hit
+hit_threshold = 20
+
+# Delay search
+time_threshold = 60
+
+default_delay = 50
+default_time_window = 10.0
+# Just uses default values
+use_default_delay = true
+
+# Make a plot after each cleaning step for this run
+plot_run = 100
+
+chunk_size = 100
+
+xmin = 21.5
+xmax = 22.5
+
+# Pitch is positive for a backside-scan
+pitch = 0.055 # mm
+depth = 0.210 # mm
+
+eta_neighbours = 1
+
+update_config = true
+
+style = "/home/teleuser/ELAD/tct/elad-tct-analysis/config/paper-style.mplstyle"
+
+# Systematic errors on the Standa stages
+xerr = 0.00125 # 1.25 micron
+zerr = 0.00125 # 1.25 micron
+
+# Peak shape fitted in x for the sigma: "box_gaussian" or "gaussian"
+fit_model = "box_gaussian"
+
+# Channel to x position [mm]. Written by x-scan.py, other scans can use it as cfg.ch_to_x
+ch_to_x = {149 = 21.51407294143931, 150 = 21.569899012618606, 151 = 21.625725083797903, 152 = 21.6815511549772, 153 = 21.737377226156497, 154 = 21.793203297335797, 155 = 21.849029368515097, 156 = 21.904855439694394, 157 = 21.96068151087369, 158 = 22.016507582052988, 159 = 22.07233365323229, 160 = 22.128159724411585, 161 = 22.183985795590885, 162 = 22.239811866770182, 163 = 22.29563793794948, 164 = 22.351464009128776, 165 = 22.407290080308076, 166 = 22.463116151487377, 167 = 22.518942222666674}
+ch_to_x_corr = {149 = 21.5190293685151, 150 = 21.5740293685151, 151 = 21.6290293685151, 152 = 21.684029368515098, 153 = 21.739029368515098, 154 = 21.794029368515098, 155 = 21.849029368515097, 156 = 21.904029368515097, 157 = 21.959029368515097, 158 = 22.014029368515097, 159 = 22.069029368515096, 160 = 22.124029368515096, 161 = 22.179029368515096, 162 = 22.234029368515095, 163 = 22.289029368515095, 164 = 22.344029368515095, 165 = 22.399029368515095, 166 = 22.454029368515098, 167 = 22.509029368515098}

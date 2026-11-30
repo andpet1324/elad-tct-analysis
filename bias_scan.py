@@ -19,13 +19,13 @@ from fits import fit_peak, fit_beam, beam_width
 
 class BiasScan(BaseAnalysis):
     # channels: the ones that are fitted
-    DEFAULTS = {**BaseAnalysis.DEFAULTS, "channels": [96, 97, 98, 99, 100, 101]}
+    DEFAULTS = {**BaseAnalysis.DEFAULTS,}
     # plot() writes ch_to_x to the config, so a change of it must not count as a new setting here
-    PLOT_KEYS = BaseAnalysis.PLOT_KEYS + ("ch_to_x", "channels", "ch")
+    PLOT_KEYS = BaseAnalysis.PLOT_KEYS + ("ch_to_x", "ch")
 
     def plot(self) -> None:
         biasdir = isdir(self.plotdir / "bias")
-        channels = sorted(set(self.cfg.channels))
+        channels = [c for c in range(self.cfg.chmin, self.cfg.chmax+1)]
 
         d = self.get(ADC_CLEAN)
         d = d.astype({"x": float, "channel": float, "value": float, "error": float, "z": float, "voltage": float})
@@ -67,6 +67,7 @@ class BiasScan(BaseAnalysis):
                             zs[ch_id].append(z)
                             sigmas[ch_id]["val"].append(sig)
                             sigmas[ch_id]["err"].append(sig_e)
+                            focuses.setdefault(ch_id, {})[voltage] = (sig, sig_e)
                     except (RuntimeError, RuntimeWarning, OptimizeWarning, ValueError) as err:
                         print(f"Fit failed with {err}")
                         continue
@@ -112,33 +113,43 @@ class BiasScan(BaseAnalysis):
                 plt.close(fig_zs)
 
         # Focus position and minimum width against the bias voltage
-        fig_f, ax_f = plt.subplots(2, 1, sharex=True)
+        fig_f, ax_f = plt.subplots(1, 1)
+        # for ch in channels:
+        #     pts = sorted(focuses.get(ch, {}).items())
+        #     if not pts:
+        #         continue
+        #     volts = np.array([float(v) for v, _ in pts])
+        #     zm = np.array([p[0] for _, p in pts])
+        #     ze = np.array([p[1] for _, p in pts])
+        #     sm = np.array([p[2] for _, p in pts])
+        #     se = np.array([p[3] for _, p in pts])
+        #     # z_mask = ze > 100000
+        #     # s_mask = se > 2
+
+        #     ax_f[1].errorbar(
+        #         volts, zm, yerr=ze, fmt="o-", ms=4, capsize=3,
+        #         color=ch_colors[ch])
+        #     ax_f[0].errorbar(
+        #         volts, 1000 * sm, yerr=1000 * se, fmt="o-", ms=4, capsize=3,
+        #         color=ch_colors[ch], label=f"Ch {ch}")
+        # if focuses:
+        #     ax_f[0].legend(fontsize="small", ncols=3, framealpha=0.6)
         for ch in channels:
             pts = sorted(focuses.get(ch, {}).items())
             if not pts:
                 continue
             volts = np.array([float(v) for v, _ in pts])
-            zm = np.array([p[0] for _, p in pts])
-            ze = np.array([p[1] for _, p in pts])
-            sm = np.array([p[2] for _, p in pts])
-            se = np.array([p[3] for _, p in pts])
+            sm = np.array([p[0] for _, p in pts])
+            se = np.array([p[1] for _, p in pts])
             # z_mask = ze > 100000
             # s_mask = se > 2
-
-            ax_f[1].errorbar(
-                volts, zm, yerr=ze, fmt="o-", ms=4, capsize=3,
-                color=ch_colors[ch])
-            ax_f[0].errorbar(
+            ax_f.errorbar(
                 volts, 1000 * sm, yerr=1000 * se, fmt="o-", ms=4, capsize=3,
                 color=ch_colors[ch], label=f"Ch {ch}")
-        if focuses:
-            ax_f[0].legend(fontsize="small", ncols=3, framealpha=0.6)
-        ax_f[1].set_ylabel(r"$z_{\mathrm{min}}$ [mm]")
-        ax_f[0].set_ylabel(r"$\sigma_{\mathrm{min}}$ [µm]")
-        ax_f[1].set_xlabel("Bias voltage [V]")
-        for ax in ax_f:
-            ax.grid(True)
-            ax.set_ylim(-5, 100)
+        ax_f.legend(fontsize="small", ncols=3, framealpha=0.6)
+        ax_f.set_ylabel(r"$\sigma_{\mathrm{min}}$ [µm]")
+        ax_f.set_xlabel("Bias voltage [V]")
+        ax_f.grid(True)
         fig_f.align_ylabels()
         fig_f.savefig(biasdir / "focus_vs_voltage.png", dpi=150)
         plt.close(fig_f)
