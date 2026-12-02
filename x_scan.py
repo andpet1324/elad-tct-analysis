@@ -250,7 +250,17 @@ class XScan(BaseAnalysis):
         ax.set_xlim(self.cfg.xmin, self.cfg.xmax)
         ax.set_xlabel("Position in x [mm]")
         ax.set_ylabel("Total ADC")
+
+        # Channel numbers on the top axis, at the channel positions
+        ax_top = ax.twiny()
+        ax_top.set_xlim(ax.get_xlim())
+        sum_visible = [(ch, x) for ch, x in ch_to_x.items() if self.cfg.xmin <= x <= self.cfg.xmax]
+        ax_top.set_xticks([x for _, x in sum_visible])
+        ax_top.set_xticklabels([str(int(ch)) for ch, _ in sum_visible])
+        ax_top.tick_params(axis="x", labelrotation=90, labelsize="x-small")
+        ax_top.set_xlabel("Channel")
         fig.savefig(adcdir / "adc_sum.png", dpi=150)
+        plt.close(fig)
 
         # Angle correction: shift each channel by its residual (mm) w.r.t. the unrotated model
         adc_corr = err_corr = xerr_corr = None
