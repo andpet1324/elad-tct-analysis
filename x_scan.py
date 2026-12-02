@@ -238,6 +238,20 @@ class XScan(BaseAnalysis):
         err_x = d.pivot_table(index="x", columns="channel", values="error", aggfunc="mean")
         err_x = err_x.reindex(index=adc_x.index, columns=adc_x.columns)
 
+        # Plot the total charge vs x
+        adc_sum_x = d.groupby("x")["value"].sum()
+        d = d.assign(err2=d["error"] ** 2)
+        err_sum_x = np.sqrt(d.groupby("x")["err2"].sum())
+
+        fig, ax = plt.subplots(1, 1)
+        ax.errorbar(adc_sum_x.index, adc_sum_x.values, yerr=err_sum_x.values, xerr=self.cfg.xerr, fmt="o-", capsize=3)
+        ax.set_xlabel("x")
+        ax.set_ylabel("sum of value")
+        ax.set_xlim(self.cfg.xmin, self.cfg.xmax)
+        ax.set_xlabel("Position in x [mm]")
+        ax.set_ylabel("Total ADC")
+        fig.savefig(adcdir / "adc_sum.png", dpi=150)
+
         # Angle correction: shift each channel by its residual (mm) w.r.t. the unrotated model
         adc_corr = err_corr = xerr_corr = None
         if residuals is not None:
@@ -264,7 +278,6 @@ class XScan(BaseAnalysis):
             plot_adc(adc_clean, err_clean, active, visible, title, outdir / "adc_vs_channel_clean.png",
                      self.cfg.xmin, self.cfg.xmax, xerr=xerr)
 
-            # Charge fractions need the absolute values, not the per-channel normalized ones
             charge, charge_err = adc_clean.abs(), err_clean.copy()
 
             # Normalizing
@@ -287,6 +300,8 @@ class XScan(BaseAnalysis):
             ax.set_xlim(self.cfg.xmin, self.cfg.xmax)
             fig.savefig(outdir / "adc_map.png", dpi=150)
             plt.close(fig)
+
+
 
             return charge, charge_err
 
