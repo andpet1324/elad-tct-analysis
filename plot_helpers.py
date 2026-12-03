@@ -54,8 +54,10 @@ def clean_adc(adc_x: pd.DataFrame, err_x: pd.DataFrame, active: pd.DataFrame):
     return adc_clean, err_clean
 
 
-def plot_adc(adc_x, err_x, active, visible, title, path, xmin, xmax, ylabel="ADC", xerr=None) -> None:
-    """Mean ADC vs x, one colour per channel, error as a faint band, channel numbers on top"""
+def plot_adc(adc_x, err_x, active, visible, title, path, xmin, xmax, ylabel="ADC", xerr=None,
+             total=False) -> None:
+    """Mean ADC vs x, one colour per channel, error as a faint band, channel numbers on top.
+    total=True adds the sum over all channels in black, errors added in quadrature."""
     cmap = plt.get_cmap("turbo", len(active))   # discrete: one colour per channel
     fig, ax = plt.subplots(1, 1)
     colors = {}
@@ -66,6 +68,11 @@ def plot_adc(adc_x, err_x, active, visible, title, path, xmin, xmax, ylabel="ADC
         ax.errorbar(adc_x.index, y, yerr=err, xerr=xe, color=colors[ch])
         # ax.plot(adc_x.index, y, "-o", ms=2, color=colors[ch])
         # ax.fill_between(adc_x.index, y - err, y + err, color=colors[ch], alpha=1, lw=0)
+    if total:
+        err_sum = np.sqrt((err_x ** 2).sum(axis=1))
+        xe = np.mean(list(xerr.values())) if isinstance(xerr, dict) else xerr
+        ax.errorbar(adc_x.index, adc_x.sum(axis=1), yerr=err_sum, xerr=xe, color="k", label="Total")
+        ax.legend(fontsize="small", framealpha=0.8)
     ax.set_xlim(xmin, xmax)
     ax.set_xlabel("Position in x [mm]")
     ax.set_ylabel(ylabel)

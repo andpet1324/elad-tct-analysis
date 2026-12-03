@@ -282,11 +282,11 @@ class XScan(BaseAnalysis):
 
         def adc_plots(adc_x, err_x, outdir, xerr, visible):
             plot_adc(adc_x, err_x, active, visible, title, outdir / "adc_vs_channel.png",
-                     self.cfg.xmin, self.cfg.xmax, xerr=xerr)
+                     self.cfg.xmin, self.cfg.xmax, xerr=xerr, total=True)
 
             adc_clean, err_clean = clean_adc(adc_x, err_x, active)
             plot_adc(adc_clean, err_clean, active, visible, title, outdir / "adc_vs_channel_clean.png",
-                     self.cfg.xmin, self.cfg.xmax, xerr=xerr)
+                     self.cfg.xmin, self.cfg.xmax, xerr=xerr, total=True)
 
             charge, charge_err = adc_clean.abs(), err_clean.copy()
 
