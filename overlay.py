@@ -70,6 +70,8 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
                 label="Theoretical optimum" if i == 0 else None)
     if zoom is not None:
         ax.set_xlim(zoom, zoom + 1)
+    if normalize:
+        ax.set_ylim(0, 1)
     cfg = scans[0].cfg
     ax.set_xlabel("Channel")
     ax.set_ylabel("Normalized charge fraction" if normalize else "Charge fraction [%]")
