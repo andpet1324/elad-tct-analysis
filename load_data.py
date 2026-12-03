@@ -4,7 +4,6 @@ import re
 import time
 import pandas as pd
 import pathlib
-from tqdm import tqdm
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pyarrow.compute as pc
@@ -39,15 +38,15 @@ def load_data(paths, cache: pathlib.Path | None, chunk: int, rebuild: bool = Fal
     on_file = on_file or (lambda n: None)
     keep = ("run_id", "x", "z", "voltage") + ((param,) if param and param not in ("run_id", "x", "z", "voltage") else ())
     if cache is not None and cache.exists() and not rebuild and param and param not in pq.read_schema(cache).names:
-        tqdm.write(f"Cache {cache.name} has no {param!r} column, rebuilding")
+        print(f"Cache {cache.name} has no {param!r} column, rebuilding")
         rebuild = True
     if cache is not None and cache.exists() and not rebuild:
         newest = max(paths, key=lambda p: p.stat().st_mtime)
         if cache.stat().st_mtime > newest.stat().st_mtime:
-            tqdm.write(f"Loading cache {cache}")
+            print(f"Loading cache {cache}")
             on_file(len(paths))
             return read_chunk_cache(cache)
-        tqdm.write(f"Cache {cache.name} ({_stamp(cache)}) is older than {newest.name} ({_stamp(newest)}), rebuilding")
+        print(f"Cache {cache.name} ({_stamp(cache)}) is older than {newest.name} ({_stamp(newest)}), rebuilding")
 
     # We need pyarrow for these large datasets in pandas
     # When we have like 500+ files I think
@@ -67,7 +66,7 @@ def load_data(paths, cache: pathlib.Path | None, chunk: int, rebuild: bool = Fal
         df = df.apply(pd.to_numeric, errors="coerce")
         broken = df[["run", "channel"]].isna().any(axis=1)
         if broken.any():
-            tqdm.write(f"{path.name}: dropped {int(broken.sum())} rows with a missing run or channel")
+            print(f"{path.name}: dropped {int(broken.sum())} rows with a missing run or channel")
             df = df[~broken]
         df = df.astype({"run": "int64", "channel": "int64", "time": "float64", "adc": "float64"})
         df = df.assign(**meta)
@@ -90,7 +89,7 @@ def load_data(paths, cache: pathlib.Path | None, chunk: int, rebuild: bool = Fal
             tmp = cache.with_name(cache.name + ".tmp")   # so an interrupted write never looks like a cache
             pq.write_table(table, tmp)
             tmp.replace(cache)
-            tqdm.write(f"Wrote cache {cache}")
+            print(f"Wrote cache {cache}")
         except Exception as err:
             print(f"Writing cache failed with {err}")
 

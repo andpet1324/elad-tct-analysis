@@ -21,7 +21,6 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 import pandas as pd
-from tqdm import tqdm
 
 from clean_df import common_mode_subtraction, remove_empty_channels
 from plot_helpers import col_vs_channel
@@ -32,7 +31,6 @@ class Context:
     """Everything a step might need besides the df itself"""
     cfg: Any
     pedestals: pd.DataFrame
-    fast_common_mode: bool = False
     delay: float | None = None
     sigma_t: float | None = None
     df_id: int = -1
@@ -66,7 +64,7 @@ def remove_empty(df: pd.DataFrame, ctx: Context) -> pd.DataFrame:
 
 @step()
 def common_mode(df: pd.DataFrame, ctx: Context) -> pd.DataFrame:
-    return common_mode_subtraction(df.copy(), ctx.fast_common_mode)
+    return common_mode_subtraction(df.copy())
 
 
 @step(selection=True)
@@ -97,7 +95,7 @@ def run_pipeline(df: pd.DataFrame, ctx: Context, steps: list[Callable]) -> pd.Da
         df = func(df, ctx)
         ctx.timings[func.__name__] = ctx.timings.get(func.__name__, 0) + time.perf_counter() - t0
         if df is None or df.empty:
-            tqdm.write(f"Df {ctx.df_id} is empty after {func.__name__}!")
+            print(f"Df {ctx.df_id} is empty after {func.__name__}!")
             return None
         if plot:
             col_vs_channel(df, ctx.subdir / f"{i}_{func.__name__}.png", 

@@ -43,7 +43,6 @@ Each analysis file can still be run on its own, with the same arguments and with
 | `-cache`, `--cache` | Base name of the data caches (`caches/run1.parquet`). Without it the CSVs are parsed every time. |
 | `--rebuild-data` | Ignore and rewrite the data caches. |
 | `--rebuild-ana` | Ignore the saved results and run the analysis again. |
-| `--fast-common-mode` | Median instead of a fit for the common mode. A plain flag, it takes no value. |
 | `--plot-only` | Only plot, from the saved results. Stops with a message if there are none. |
 | `--profile` | After the analysis, print the seconds spent in each part, slowest first. |
 
@@ -136,7 +135,7 @@ run are set by `pipeline` in the config. The default is:
 |---|---|
 | `subtract_pedestals` | Makes the column `adc_clean = adc - pedestals`. |
 | `remove_empty` | Removes the empty channels and every channel within `allowance` of them. |
-| `common_mode` | Subtracts the common mode per run and chip half. |
+| `common_mode` | Subtracts the common mode per run and chip half (the median). |
 | `time_cut` | Keeps entries within `sigma_t` of the delay. Needs the delay. |
 | `channel_cut` | Keeps `chmin < channel < chmax`. |
 

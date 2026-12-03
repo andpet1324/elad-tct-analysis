@@ -322,8 +322,6 @@ class BaseAnalysis(ABC):
         parser.add_argument("--plot-only", action="store_true",
                             help="Only plot, from the saved results of this analysis. Fails if there are none")
         parser.add_argument("--profile", action="store_true", help="Print where the time went")
-        parser.add_argument("--fast-common-mode", action="store_true",
-                            help="Fast and weak method of subtracting the common mode")
         self.add_arguments(parser)
         return parser
 
@@ -475,7 +473,6 @@ class BaseAnalysis(ABC):
     def _params(self) -> dict:
         """The settings the results depend on: every config key except the plot ones"""
         params = {k: v for k, v in vars(self.cfg).items() if k not in self.PLOT_KEYS}
-        params["fast_common_mode"] = self.args.fast_common_mode
         return params
 
     def analysis_cache_path(self) -> pathlib.Path | None:
@@ -543,8 +540,7 @@ class BaseAnalysis(ABC):
         with Steps([LOAD, ANALYZE, PLOT]) as self.steps:
             self.steps.start(LOAD, total=len(self.paths) or None)
             self.pedestals = pd.read_csv(self.args.pedestal, header=1)
-            self.ctx = Context(cfg=self.cfg, pedestals=self.pedestals,
-                               fast_common_mode=self.args.fast_common_mode)
+            self.ctx = Context(cfg=self.cfg, pedestals=self.pedestals)
 
             have_results = self.load_results()
             if self.args.plot_only and not have_results:
