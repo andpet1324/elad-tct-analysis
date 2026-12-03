@@ -517,7 +517,12 @@ class BaseAnalysis(ABC):
         if set(cache["results"]["quantity"]) != expected:
             print(f"Analysis cache holds {sorted(set(cache['results']['quantity']))}, expected {sorted(expected)}")
             return False
+        if "ch_to_x" not in cache or "ch_to_x_err" not in cache:
+            print("Analysis cache has no ch_to_x, it is from an older version")
+            return False
         self.results = cache["results"]
+        self.ch_to_x = cache["ch_to_x"]
+        self.ch_to_x_err = cache["ch_to_x_err"]
         print(f"Loaded analysis cache {self.analysis_cache_path()}")
         return True
 
@@ -527,7 +532,8 @@ class BaseAnalysis(ABC):
             return
         try:
             with open(path, "wb") as f:
-                pickle.dump({"params": self._params(), "results": self.results}, f)
+                pickle.dump({"params": self._params(), "results": self.results,
+                             "ch_to_x": self.ch_to_x, "ch_to_x_err": self.ch_to_x_err}, f)
             print(f"Wrote analysis cache {path}")
         except Exception as err:
             print(f"Writing analysis cache failed with {err}")
