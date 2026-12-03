@@ -76,9 +76,9 @@ def plot_adc(adc_x, err_x, active, visible, title, path, xmin, xmax, ylabel="ADC
     ax.set_xlim(xmin, xmax)
     ax.set_xlabel("Position in x [mm]")
     ax.set_ylabel(ylabel)
-    ax.set_title(title, pad=40)
 
     ax_top = ax.twiny()
+    ax_top.set_title(title)   # on the top axis, so it sits above the channel labels whatever their size
     ax_top.set_xlim(ax.get_xlim())
     ax_top.set_xticks([x for _, x in visible])
     ax_top.set_xticklabels([str(int(ch)) for ch, _ in visible])
