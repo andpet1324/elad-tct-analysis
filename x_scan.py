@@ -309,8 +309,8 @@ class XScan(BaseAnalysis):
             vis = [(ch, x) for ch, x in pos.items() if self.cfg.xmin <= x <= self.cfg.xmax]
             frac = {}
             err_frac = {}
-            fig, ax = plt.subplots()
             ch_colors = {ch: plt.get_cmap("turbo", len(active))(i) for i, ch in enumerate(active)}   # as in plot_adc
+            interval = []   # per channel: (channel, position 0-1, fraction in %, its error, x error)
             for ch in active:
                 cols = [c for c in np.linspace(
                     ch-self.cfg.eta_neighbours, 
@@ -336,16 +336,26 @@ class XScan(BaseAnalysis):
                 u = ((f.index.to_series() - pos[ch]) / self.cfg.pitch).to_numpy()
                 inside = (u >= 0) & (u <= 1) & f.notna().to_numpy()
                 xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
-                ax.errorbar(u[inside], 100 * f.to_numpy()[inside], yerr=100 * np.sqrt(var).to_numpy()[inside],
-                            xerr=xe / self.cfg.pitch, color=ch_colors[ch])
-            ax.set_xlim(0, 1)
-            ax.set_xlabel("Position between channel and next channel")
-            ax.set_ylabel("Charge fraction [%]")
-            ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
-            ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
-            ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
-            fig.savefig(outdir / "eta-function_interval.png", dpi=150)
-            plt.close(fig)
+                interval.append((ch, u[inside], 100 * f.to_numpy()[inside],
+                                 100 * np.sqrt(var).to_numpy()[inside], xe / self.cfg.pitch))
+
+            # Plain and normalized: the normalized one has the smallest fraction at 0 and the largest at 1
+            values = np.concatenate([y for _, _, y, _, _ in interval])
+            low, high = np.nanmin(values), np.nanmax(values)
+            for normalize in (False, True):
+                fig, ax = plt.subplots()
+                for ch, u, y, e, xe in interval:
+                    scale, offset = (high - low, low) if normalize else (1.0, 0.0)
+                    ax.errorbar(u, (y - offset) / scale, yerr=e / scale, xerr=xe, color=ch_colors[ch])
+                ax.set_xlim(0, 1)
+                ax.set_xlabel(f"Position from channel [pitch, p = {1000 * self.cfg.pitch:g} µm]")
+                ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0", "p/4", "p/2", "3p/4", "p"])
+                ax.set_ylabel("Normalized charge fraction" if normalize else "Charge fraction [%]")
+                ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
+                ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+                fig.savefig(outdir / ("eta-function_interval_normalized.png" if normalize
+                                      else "eta-function_interval.png"), dpi=150)
+                plt.close(fig)
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
