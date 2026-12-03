@@ -376,6 +376,36 @@ class XScan(BaseAnalysis):
                     ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
                     fig.savefig(outdir / "eta-function_residual_normalized.png", dpi=150)
                     plt.close(fig)
+
+                    # Per channel: where the normalized eta crosses 0.5 (interpolated between the two points
+                    # around it), and how far that position is from p/2 (u = 0.5)
+                    chs, shift, shift_err = [], [], []
+                    for ch, u, y, e, xe in interval:
+                        eta, eta_err = (y - low) / scale, e / scale
+                        order = np.argsort(u)
+                        u, eta, eta_err = u[order], eta[order], eta_err[order]
+                        cross = np.flatnonzero((eta[:-1] - 0.5) * (eta[1:] - 0.5) <= 0)
+                        cross = cross[eta[cross] != eta[cross + 1]]
+                        if cross.size == 0:
+                            continue   # eta never crosses 0.5 in this channel
+                        i = cross[0]
+                        slope = (eta[i + 1] - eta[i]) / (u[i + 1] - u[i])
+                        u_half = u[i] + (0.5 - eta[i]) / slope
+                        # Error: eta error at the crossing turned into a position error, plus the x error
+                        u_err = np.hypot(np.mean(eta_err[i:i + 2]) / abs(slope), xe)
+                        chs.append(ch)
+                        shift.append((u_half - 0.5) * pitch_um)
+                        shift_err.append(u_err * pitch_um)
+                    fig, ax = plt.subplots()
+                    ax.errorbar(chs, shift, yerr=shift_err, fmt="o", ms=5)
+                    ax.axhline(0, color="k", ls="--", lw=1)
+                    ax.set_xlabel("Channel")
+                    ax.set_ylabel("Position at eta = 0.5 minus p/2 [µm]")
+                    ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
+                    ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
+                    ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+                    fig.savefig(outdir / "eta-function_half_offset_normalized.png", dpi=150)
+                    plt.close(fig)
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
