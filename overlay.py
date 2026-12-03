@@ -26,37 +26,47 @@ from x_scan import XScan
 COLORS = ("C0", "C3")
 
 
+def curves_of(scan: XScan, key: str, zoom: float | None) -> list:
+    """Points per channel on the channel axis, only the ones in the zoomed interval:
+    (channel coordinate, eta, eta error, x error, channel)"""
+    frac, err, _, xerr, pos = scan.eta[key]
+    pitch = scan.cfg.pitch
+    curves = []
+    for ch in frac.columns:
+        xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
+        c = (ch + (frac.index - pos[ch]) / pitch).to_numpy()
+        keep = (c >= zoom) & (c <= zoom + 1) if zoom is not None else slice(None)
+        curves.append((c[keep], frac[ch].to_numpy()[keep], err[ch].to_numpy()[keep], xe / pitch, ch))
+    return curves
+
+
+def normalization(curves: list) -> tuple[float, float]:
+    """(low, high): 1 is the mean eta at the channel (within 0.1 p) and 0 the mean eta at the neighbouring
+    channel (0.9 to 1.1 p away). Not the extremes, so one low tail or outlier does not set the scale"""
+    dist = np.abs(np.concatenate([c - ch for c, _, _, _, ch in curves]))
+    values = np.concatenate([y for _, y, _, _, _ in curves])
+    high = np.nanmean(values[dist <= 0.1]) if np.any(dist <= 0.1) else np.nan
+    low = np.nanmean(values[(dist >= 0.9) & (dist <= 1.1)]) if np.any((dist >= 0.9) & (dist <= 1.1)) else np.nan
+    if not high > low:   # no points at an end, or no sharing: fall back on the extremes
+        low, high = np.nanmin(values), np.nanmax(values)
+    return low, high
+
+
 def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.Path,
-                normalize: bool = False, zoom: float | None = None) -> None:
+                normalize: bool = False, zoom: float | None = None, norm_key: str | None = None) -> None:
     """Eta of every channel of both datasets in one plot, one colour per dataset.
     The x positions of the scans differ, so each point is placed relative to its own channel:
     channel + (x - channel position) / pitch, a continuous channel axis.
     normalize scales each dataset so the eta at the channel is 1 and at the neighbouring channel 0, to
     compare the shapes (with zoom, only the points in the zoomed interval count).
+    norm_key takes the normalization from another version of the eta (the uncorrected one for the offset
+    corrected one), so the 0.5 level is the one the offset correction was found at.
     zoom = N only shows the interval between channel N and N+1"""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
-        frac, err, _, xerr, pos = scan.eta[key]
-        pitch = scan.cfg.pitch
-        # Points per channel, only the ones in the zoomed interval
-        curves = []
-        for ch in frac.columns:
-            xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
-            c = (ch + (frac.index - pos[ch]) / pitch).to_numpy()
-            keep = (c >= zoom) & (c <= zoom + 1) if zoom is not None else slice(None)
-            curves.append((c[keep], frac[ch].to_numpy()[keep], err[ch].to_numpy()[keep], xe / pitch, ch))
-        scale, low = 1.0, 0.0
-        if normalize:
-            # 1 is the mean eta at the channel (within 0.1 p) and 0 the mean eta at the neighbouring channel
-            # (0.9 to 1.1 p away), over the plotted points only. Not the extremes, so one low tail
-            # or outlier does not set the scale
-            dist = np.abs(np.concatenate([c - ch for c, _, _, _, ch in curves]))
-            values = np.concatenate([y for _, y, _, _, _ in curves])
-            high = np.nanmean(values[dist <= 0.1]) if np.any(dist <= 0.1) else np.nan
-            low = np.nanmean(values[(dist >= 0.9) & (dist <= 1.1)]) if np.any((dist >= 0.9) & (dist <= 1.1)) else np.nan
-            if not high > low:   # no points at an end, or no sharing: fall back on the extremes
-                low, high = np.nanmin(values), np.nanmax(values)
-            scale = high - low
+        curves = curves_of(scan, key, zoom)
+        low, high = normalization(curves_of(scan, norm_key or key, zoom)) if normalize else (0.0, 1.0)
+        scale = high - low
         for i, (c, y, e, xe, _) in enumerate(curves):
             ax.errorbar(c, (y - low) / scale, yerr=e / scale, xerr=xe, color=color,
                         label=label if i == 0 else None)
@@ -102,14 +112,16 @@ def main() -> None:
     for scan in scans:
         scan.run()   # the eta functions are stored in scan.eta by plot()
 
-    # Raw, angle corrected, and both of them with the offset correction (eta = 0.5 at p/2)
-    names = {"raw": "eta_overlay", "corrected": "eta_overlay_corrected",
-             "raw_offset": "eta_overlay_offset_corrected", "corrected_offset": "eta_overlay_corrected_offset_corrected"}
+    # Raw, angle corrected (in the folder angle_corrected), and both of them with the offset
+    # correction (eta = 0.5 at p/2)
+    names = {"raw": "eta_overlay", "raw_offset": "eta_overlay_offset_corrected",
+             "corrected": "eta_overlay", "corrected_offset": "eta_overlay_offset_corrected"}
     for key, name in names.items():
         if all(key in scan.eta for scan in scans):
-            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}{suffix}.png", zoom=zoom)
-            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}_normalized{suffix}.png",
-                        normalize=True, zoom=zoom)
+            folder = isdir(outdir / "angle_corrected") if key.startswith("corrected") else outdir
+            overlay_eta(scans, [label_a, label_b], key, folder / f"{name}{suffix}.png", zoom=zoom)
+            overlay_eta(scans, [label_a, label_b], key, folder / f"{name}_normalized{suffix}.png",
+                        normalize=True, zoom=zoom, norm_key=key.removesuffix("_offset"))
         else:
             print(f"No {key} eta function in both datasets, skipping")
 
