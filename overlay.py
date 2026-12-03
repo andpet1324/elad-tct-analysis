@@ -22,21 +22,26 @@ from x_scan import XScan
 COLORS = ("C0", "C3")
 
 
-def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.Path) -> None:
+def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.Path,
+                normalize: bool = False) -> None:
     """Eta of every channel of both datasets in one plot, one colour per dataset.
     The x positions of the scans differ, so each point is placed relative to its own channel:
-    channel + (x - channel position) / pitch, a continuous channel axis"""
+    channel + (x - channel position) / pitch, a continuous channel axis.
+    normalize divides each dataset by its largest eta, to compare the shapes"""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
         frac, err, _, xerr, pos = scan.eta[key]
         pitch = scan.cfg.pitch
+        if normalize:
+            peak = frac.max().max()
+            frac, err = frac / peak, err / peak
         for i, ch in enumerate(frac.columns):
             xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
             ax.errorbar(ch + (frac.index - pos[ch]) / pitch, frac[ch], yerr=err[ch], xerr=xe / pitch,
                         color=color, label=label if i == 0 else None)
     cfg = scans[0].cfg
     ax.set_xlabel("Channel")
-    ax.set_ylabel("Charge fraction [%]")
+    ax.set_ylabel("Normalized charge fraction" if normalize else "Charge fraction [%]")
     ax.legend(fontsize="small", framealpha=0.8)
     ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
     ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
@@ -56,8 +61,9 @@ def main() -> None:
 
     for key in ("raw", "corrected"):
         if all(key in scan.eta for scan in scans):
-            overlay_eta(scans, [label_a, label_b], key,
-                        outdir / ("eta_overlay.png" if key == "raw" else f"eta_overlay_{key}.png"))
+            name = "eta_overlay" if key == "raw" else f"eta_overlay_{key}"
+            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}.png")
+            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}_normalized.png", normalize=True)
         else:
             print(f"No {key} eta function in both datasets, skipping")
 
