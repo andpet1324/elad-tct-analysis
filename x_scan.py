@@ -328,7 +328,7 @@ class XScan(BaseAnalysis):
                 q = charge.reindex(columns=cols)
                 e = charge_err.reindex(columns=cols)
 
-                s = q.sum(axis=1, min_count=3)
+                s = q.sum(axis=1, min_count=2)
                 f = q[ch] / s
                 near = (f.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
                 f = f.where(near.to_numpy())
@@ -360,8 +360,15 @@ class XScan(BaseAnalysis):
                 if near.sum() < 3:
                     print(f"Ch {ch}: only {near.sum()} points near 50 %, skipping the fit")
                     continue
-                popt, pcov = np.polyfit(xpitch[near], 100*fpitch[near], 1, 
-                        w=1/(100*np.sqrt(varpitch[near])), cov=True)
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("error", RuntimeWarning)
+                        warnings.simplefilter("error", OptimizeWarning)
+                    popt, pcov = np.polyfit(xpitch[near], 100*fpitch[near], 1, 
+                            w=1/(100*np.sqrt(varpitch[near])), cov=True)
+                except (RuntimeError, RuntimeWarning, OptimizeWarning, ValueError) as err:
+                    print(f"Fit failed with {err}")
+                    continue
                 xrange = np.linspace(xpitch[near].min()-0.1, xpitch[near].max()+0.1, 100)
                 ax_pitch.plot(xrange, np.polyval(popt, xrange), "-", color="k")
                 m, b = popt
