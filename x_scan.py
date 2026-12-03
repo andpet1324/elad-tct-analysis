@@ -310,6 +310,7 @@ class XScan(BaseAnalysis):
             frac = {}
             err_frac = {}
             fig, ax = plt.subplots()
+            ch_colors = {ch: plt.get_cmap("turbo", len(active))(i) for i, ch in enumerate(active)}   # as in plot_adc
             for ch in active:
                 cols = [c for c in np.linspace(
                     ch-self.cfg.eta_neighbours, 
@@ -322,14 +323,6 @@ class XScan(BaseAnalysis):
                 f = q[ch] / s
                 near = (f.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
                 f = f.where(near.to_numpy())
-                # Map fraction to channels
-
-                # Only within the interval CH -> CH+1
-                mask = (cols > ch) & (cols < ch + 1)
-                qch = q[mask]
-                ech = e[mask]
-                # Plot The interval
-
                 # Error on f = Q_c / (Q_l + Q_c + Q_r), uncorrelated per-channel errors
                 s_c2 = e[ch] ** 2
                 s_side2 = e[ch - 1] ** 2 + e[ch + 1] ** 2
@@ -337,6 +330,22 @@ class XScan(BaseAnalysis):
 
                 frac[ch] = f
                 err_frac[ch] = np.sqrt(var)
+
+                # Only the interval between this channel and the next: u = 0 at the channel, u = 1 at
+                # the next one, so every channel covers the same parameter space 0-1
+                u = ((f.index.to_series() - pos[ch]) / self.cfg.pitch).to_numpy()
+                inside = (u >= 0) & (u <= 1) & f.notna().to_numpy()
+                xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
+                ax.errorbar(u[inside], 100 * f.to_numpy()[inside], yerr=100 * np.sqrt(var).to_numpy()[inside],
+                            xerr=xe / self.cfg.pitch, color=ch_colors[ch])
+            ax.set_xlim(0, 1)
+            ax.set_xlabel("Position between channel and next channel")
+            ax.set_ylabel("Charge fraction [%]")
+            ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
+            ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
+            ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+            fig.savefig(outdir / "eta-function_interval.png", dpi=150)
+            plt.close(fig)
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
