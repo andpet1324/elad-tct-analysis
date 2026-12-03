@@ -233,6 +233,11 @@ class BaseAnalysis(ABC):
             df = df[df[key].isin(wanted) if isinstance(wanted, (list, tuple, set)) else df[key] == wanted]
         return df.dropna(axis=1, how="all").reset_index(drop=True)
 
+    def tag_title(self, title: str) -> str:
+        """The title with the title_tag from the config added, unchanged if there is none"""
+        tag = self.cfg.title_tag
+        return title if tag is None else f"{title}, {tag}"
+
     def is_hit(self, df: pd.DataFrame) -> pd.Series:
         """True for the entries whose |adc_clean| is above hit_threshold"""
         return df["adc_clean"].abs() > self.cfg.hit_threshold

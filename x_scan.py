@@ -57,7 +57,7 @@ class XScan(BaseAnalysis):
         ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
         ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
         ax.tick_params(which="both", width=1, direction="out")   
-        ax.set_title(f"{self.cfg.hit_threshold} ADC hit threshold")
+        ax.set_title(self.tag_title(f"{self.cfg.hit_threshold} ADC hit threshold"))
         ax.set_xlim(self.cfg.xmin, self.cfg.xmax)
         fig.savefig(hitsdir / "hits_map.png", dpi=150)
         plt.close(fig)
@@ -214,7 +214,7 @@ class XScan(BaseAnalysis):
                         fmt="-o", ms=2, label=f"Ch {int(ch)}")
         ax.set_xlabel("Position in x [mm]")
         ax.set_ylabel("Hits")
-        ax.set_title(f"{self.cfg.hit_threshold} ADC hit threshold")
+        ax.set_title(self.tag_title(f"{self.cfg.hit_threshold} ADC hit threshold"))
         ax.set_xlim(self.cfg.xmin, self.cfg.xmax)
 
         ax_top = ax.twiny()
@@ -281,11 +281,11 @@ class XScan(BaseAnalysis):
                          for j, ch in enumerate(adc_x.columns)}
 
         def adc_plots(adc_x, err_x, outdir, xerr, visible):
-            plot_adc(adc_x, err_x, active, visible, title, outdir / "adc_vs_channel.png",
+            plot_adc(adc_x, err_x, active, visible, self.tag_title(title), outdir / "adc_vs_channel.png",
                      self.cfg.xmin, self.cfg.xmax, xerr=xerr, total=True)
 
             adc_clean, err_clean = clean_adc(adc_x, err_x, active)
-            plot_adc(adc_clean, err_clean, active, visible, title, outdir / "adc_vs_channel_clean.png",
+            plot_adc(adc_clean, err_clean, active, visible, self.tag_title(title), outdir / "adc_vs_channel_clean.png",
                      self.cfg.xmin, self.cfg.xmax, xerr=xerr, total=True)
 
             charge, charge_err = adc_clean.abs(), err_clean.copy()
@@ -293,7 +293,7 @@ class XScan(BaseAnalysis):
             # Normalizing
             err_clean = err_clean.abs() / adc_clean.abs().max()
             adc_clean = adc_clean.abs() / adc_clean.abs().max()
-            plot_adc(adc_clean, err_clean, active, visible, title, outdir / "adc_vs_channel_normalized.png",
+            plot_adc(adc_clean, err_clean, active, visible, self.tag_title(title), outdir / "adc_vs_channel_normalized.png",
                      self.cfg.xmin, self.cfg.xmax, xerr=xerr)
 
             # Heatmap
@@ -306,7 +306,7 @@ class XScan(BaseAnalysis):
             ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
             ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
             ax.tick_params(which="both", width=1, direction="out")
-            ax.set_title(title)
+            ax.set_title(self.tag_title(title))
             ax.set_xlim(self.cfg.xmin, self.cfg.xmax)
             fig.savefig(outdir / "adc_map.png", dpi=150)
             plt.close(fig)
@@ -354,7 +354,7 @@ class XScan(BaseAnalysis):
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
-            plot_adc(100 * frac, 100 * err_frac, active, vis, title, outdir / "eta-function.png",
+            plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
                           self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
 
 

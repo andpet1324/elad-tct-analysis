@@ -80,7 +80,7 @@ class FocusScan(BaseAnalysis):
                     continue
             ax.legend(fontsize="x-small", ncols=2, framealpha=0.6)
             ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
-            ax.set_title(f"Ch {ch_id}, {voltage:g} V, {self.cfg.fit_model.replace('_', '-')}")
+            ax.set_title(self.tag_title(f"Ch {ch_id}, {voltage:g} V, {self.cfg.fit_model.replace('_', '-')}"))
             ax.set_xlabel("Position in x [mm]")
             ax.set_ylabel("Mean ADC")
             fig.savefig(adcdir / f"adc_ch_{ch_id}.png", dpi=150)
@@ -115,7 +115,7 @@ class FocusScan(BaseAnalysis):
                 print(f"Fit of sigmas failed with {err}")
 
             ax_foc.legend(fontsize="small", framealpha=1)
-            ax_foc.set_title(f"Ch {ch}, {voltage:g} V, {self.cfg.fit_model.replace("_", "-")}")
+            ax_foc.set_title(self.tag_title(f"Ch {ch}, {voltage:g} V, {self.cfg.fit_model.replace("_", "-")}"))
             ax_foc.set_xlabel("Position in z [mm]")
             ax_foc.set_ylabel("σ in x [µm]")
             # ax_foc.set_ylim(-10, 80)
