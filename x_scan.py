@@ -24,6 +24,8 @@ class XScan(BaseAnalysis):
 
     # Contains the data per position basically
     def plot(self) -> None:
+        # The eta functions are kept here for overlay.py: "raw" and "corrected" -> (eta in %, error, visible channels, xerr)
+        self.eta = {}
         # Define subdirs
         fitdir = isdir(self.plotdir / "fits")
         fitcorr = isdir(fitdir / "correction")
@@ -329,6 +331,7 @@ class XScan(BaseAnalysis):
                 err_frac[ch] = np.sqrt(var)
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
+            self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr)
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
             plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
                           self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
