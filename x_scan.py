@@ -415,7 +415,7 @@ class XScan(BaseAnalysis):
                 found = [sides[n][ch] for n in ("Right side", "Left side") if ch in sides[n]]
                 if found:
                     shifts[ch] = np.mean([o for o, _ in found])
-                    sides["Mean"][ch] = (shifts[ch], np.hypot(*[err for _, err in found]) / len(found))
+                    sides["Mean"][ch] = (shifts[ch], np.sqrt(np.sum([err ** 2 for _, err in found])) / len(found))
             fig, ax = plt.subplots()
             for (name, vals), dx, fmt in zip(sides.items(), (-0.15, 0.15, 0), ("s", "^", "o")):
                 ax.errorbar(np.array(list(vals)) + dx, [o * pitch_um for o, _ in vals.values()],
