@@ -356,6 +356,22 @@ class XScan(BaseAnalysis):
                 fig.savefig(outdir / ("eta-function_interval_normalized.png" if normalize
                                       else "eta-function_interval.png"), dpi=150)
                 plt.close(fig)
+
+                if normalize:
+                    # Position in x relative to the middle of the interval (p/2) against the normalized eta
+                    pitch_um = 1000 * self.cfg.pitch
+                    fig, ax = plt.subplots()
+                    for ch, u, y, e, xe in interval:
+                        ax.errorbar((y - low) / scale, (u - 0.5) * pitch_um, xerr=e / scale, yerr=xe * pitch_um,
+                                    color=ch_colors[ch])
+                    ax.set_xlim(0, 1)
+                    ax.set_xlabel("Normalized charge fraction")
+                    ax.set_ylabel("Distance in x from p/2 [µm]")
+                    ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
+                    ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
+                    ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+                    fig.savefig(outdir / "eta-function_distance_normalized.png", dpi=150)
+                    plt.close(fig)
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
