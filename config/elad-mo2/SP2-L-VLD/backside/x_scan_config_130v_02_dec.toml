@@ -25,7 +25,7 @@ time_threshold = 30
 default_delay = 50
 default_time_window = 10.0
 # Just uses default values
-use_default_delay = true
+use_default_delay = false
 
 # Make a plot after each cleaning step for this run
 plot_run = 10

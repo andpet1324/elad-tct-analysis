@@ -32,9 +32,7 @@ class XScan(BaseAnalysis):
         adccorr = isdir(adcdir / "corrected")
 
         """" --------------- HITS PLOTS ---------------"""
-        # We run hits first to get ch_to_x map
-
-        # HITS PER X POSITION
+        # GET HITS AND INIT ----------------------------
         d = self.get(CHANNEL_HITS)
         zs, volts = d["z"].unique(), d["voltage"].unique()
         # Rows are x, columns are channels, mean over files at the same x (e.g. several z)
@@ -47,7 +45,7 @@ class XScan(BaseAnalysis):
         residuals_errors = None
         model_x = None   # channel positions of the unrotated sensor
 
-        # Heatmap channels vs x pos
+        # HEATMAP CHANNEL VS X --------------------------
         fig, ax = plt.subplots(1, 1)
         mesh = ax.pcolormesh(hits.index, hits.columns, hits.T.to_numpy(), shading="nearest")
         fig.colorbar(mesh, label="Hits")
@@ -62,15 +60,9 @@ class XScan(BaseAnalysis):
         fig.savefig(hitsdir / "hits_map.png", dpi=150)
         plt.close(fig)
 
-        # Get the channel to position mapping
-        # This is a rough estimation. The fits give better positions
-        ch_to_x = {ch: hits.index[np.argmax(hits[ch].to_numpy())] for ch in active}
-        # Error on the position: Gaussian sigma of the peak, or for unfitted channels the scan step / sqrt(12)
-        ch_to_x_err = {ch: np.median(np.diff(hits.index.to_numpy(dtype=float))) / np.sqrt(12) for ch in active}
+        # This reruns the channel to x mapping algorithm to be able to plot over the correction
         fits = {}   # per channel: (x, y, fitted curve, bin width), for the correction overlay
         for ch in active:
-            # Fit a box-gaussian or gaussian (cfg.fit_model) and find the mean value. If the fit don't
-            # meet conditions, move to next channel.
             s = hits[ch].sort_index()
             x = s.index.to_numpy(dtype=float)
             y = s.to_numpy(dtype=float)
@@ -84,32 +76,14 @@ class XScan(BaseAnalysis):
                     curve, popt, pcov, sigma, _ = fit_peak(
                         self.cfg.fit_model, x, y, np.sqrt(np.maximum(y, 1)), self.cfg.xerr,
                         self.cfg.pitch, base=y.min(), bounded=False)
-                fig, ax = plt.subplots(1, 1)
-                xr = np.linspace(x.min(), x.max(), 1000)
-                # Histogram with bins centred on the scan positions
                 step = np.median(np.diff(x)) if len(x) > 1 else 1.0
-                edges = np.append(x - step / 2, x[-1] + step / 2)
-                ax.stairs(y, edges, color="C0", label="Hits")
-                ax.errorbar(x, y, yerr=np.sqrt(np.maximum(y, 1)), fmt="none", ecolor="C0", capsize=2)
-                ax.plot(xr, curve(xr), color="C1", label=f"Fit: popt = [{popt[0]:.3f}, {popt[1]:.3f}, {popt[2]:.3f}, {popt[3]:.3f}]")
-                ax.legend()
                 fits[ch] = (x, y, curve, step)
-                # ax.set_xlim(popt[1] - 5 * popt[2], popt[1] + 5 * popt[2])
-                ax.set_title(f"Ch {ch}, {self.cfg.fit_model.replace('_', '-')} fit, "
-                             f"{self.cfg.hit_threshold} ADC hit threshold")
-                ax.set_xlabel("Position in x [mm]")
-                ax.set_ylabel("Counts")
-                fig.savefig(fitdir / f"channel_{ch}_{self.cfg.fit_model}_fit.png", dpi=150)
-                plt.close(fig)
             except (RuntimeError, RuntimeWarning, OptimizeWarning, ValueError) as err:
                 print(f"Fit failed with {err}")
                 continue
-            # Check: is the fit good?
-            # Consider adding a more specific check here
-            if (abs(popt[0] - y.max()) < y.max()/10):
-                ch_to_x[ch] = popt[1]
-                # ch_to_x_err[ch] = sigma   # Gaussian sigma of the peak
-                ch_to_x_err[ch] = np.sqrt(pcov[1,1])
+
+        ch_to_x = self.ch_to_x
+        ch_to_x_err = self.ch_to_x_err
 
         fig_ch, (ax_ch0, ax_ch1) = plt.subplots(2,1, sharex=True, height_ratios=[3,1])
         channels, x_mean = zip(*ch_to_x.items())

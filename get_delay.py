@@ -11,14 +11,18 @@ def gaussian(x, a, mean, stdev):
     return a * np.exp(-(x-mean)**2/(2*stdev**2))
 
 
-def get_delay(df: pd.DataFrame, plotdir: pathlib.Path, TIME_THRESHOLD: float) -> tuple[float, float] | tuple[None, None]:
+def get_delay(df: pd.DataFrame, plotdir: pathlib.Path, ctx) -> tuple[float, float] | tuple[None, None]:
     """
         Scans ADC vs time and returns the time of the min signal
     """
+    time_threshold = ctx.cfg.time_threshold
+    channel_mask = (df["channel"] > ctx.cfg.chmin) & (df["channel"] < ctx.cfg.chmax)
+    df = df[channel_mask]
+
     t = df["time"].to_numpy()
     s = df["adc_clean"].to_numpy()
-    pos = s >= TIME_THRESHOLD
-    neg = s <= -TIME_THRESHOLD
+    pos = s >= time_threshold
+    neg = s <= -time_threshold
     edges = np.histogram_bin_edges(t[pos | neg], bins=100)
     counts_pos, _ = np.histogram(t[pos], bins=edges)
     counts_neg, _ = np.histogram(t[neg], bins=edges)
@@ -57,6 +61,6 @@ def get_delay(df: pd.DataFrame, plotdir: pathlib.Path, TIME_THRESHOLD: float) ->
     ax.set_xlabel("Time [ns]")
     ax.set_ylabel("Hits")
     ax.legend(fontsize="small", framealpha=1)
-    ax.set_title(f"{TIME_THRESHOLD} ADC hit threshold, {df["voltage"].iloc[0]:g} V")
+    ax.set_title(f"{time_threshold} ADC hit threshold, {df["voltage"].iloc[0]:g} V")
     fig.savefig(plotdir / f"signal_in_time.png", dpi=150)
     return (popt[1], popt[2])
