@@ -33,6 +33,8 @@ class XScan(BaseAnalysis):
         hitsdir = isdir(self.plotdir / "hits")
         adcdir = isdir(self.plotdir / "adc")
         adccorr = isdir(adcdir / "corrected")
+        etadir = isdir(self.plotdir / "eta")
+        etacorr = isdir(etadir / "corrected")
 
         """" --------------- HITS PLOTS ---------------"""
         # GET HITS AND INIT ----------------------------
@@ -294,10 +296,10 @@ class XScan(BaseAnalysis):
 
         # (outdir, xerr, channel positions, ...): measured positions for the raw data,
         # model positions for the corrected data, whose peaks sit there
-        sets = [(adcdir, self.cfg.xerr, ch_to_x, *adc_plots(adc_x, err_x, adcdir, self.cfg.xerr, visible))]
+        sets = [(etadir, self.cfg.xerr, ch_to_x, *adc_plots(adc_x, err_x, adcdir, self.cfg.xerr, visible))]
         if adc_corr is not None:
             vis_corr = [(ch, x) for ch, x in model_x.items() if self.cfg.xmin <= x <= self.cfg.xmax]
-            sets.append((adccorr, xerr_corr, model_x,
+            sets.append((etacorr, xerr_corr, model_x,
                          *adc_plots(adc_corr, err_corr, adccorr, xerr_corr, vis_corr)))
         else:
             print("No angle correction available (ch_to_x fit failed)")
@@ -308,6 +310,12 @@ class XScan(BaseAnalysis):
             vis = [(ch, x) for ch, x in pos.items() if self.cfg.xmin <= x <= self.cfg.xmax]
             frac = {}
             err_frac = {}
+            fig_pitch, ax_pitch = plt.subplots(1,1)
+            fig_p50, ax_p50 = plt.subplots(1,1)
+            fig_shift, ax_shift = plt.subplots(1,1)
+            fig_norm, ax_norm = plt.subplots(1,1)
+            fig_res, ax_res = plt.subplots(1,1)
+            fig_extr, ax_extr = plt.subplots(1,1)
             for ch in active:
                 cols = [c for c in np.linspace(
                     ch-self.cfg.eta_neighbours, 
@@ -328,6 +336,82 @@ class XScan(BaseAnalysis):
 
                 frac[ch] = f
                 err_frac[ch] = np.sqrt(var)
+
+                # Plot only in one pitch
+                xpitch = (f.index - pos[ch]) / self.cfg.pitch
+                pitch_mask = (xpitch >= 0) & (xpitch <= 1)
+                xpitch = xpitch[pitch_mask]
+                fpitch = f[pitch_mask]
+                varpitch = var[pitch_mask]
+                xe = xerr[ch] if isinstance(xerr, dict) else xerr
+                ax_pitch.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
+
+                # Find where the slope intersects with 50%
+                # Select and fit a few values close to 50%
+                if fpitch.empty:
+                    continue
+
+                near = (fpitch - 0.5).abs() < 0.2
+                if near.sum() < 3:
+                    print(f"Ch {ch}: only {near.sum()} points near 50 %, skipping the fit")
+                    continue
+                popt, pcov = np.polyfit(xpitch[near], 100*fpitch[near], 1, 
+                        w=1/(100*np.sqrt(varpitch[near])), cov=True)
+                xrange = np.linspace(xpitch[near].min()-0.1, xpitch[near].max()+0.1, 100)
+                ax_pitch.plot(xrange, np.polyval(popt, xrange), "-", color="k")
+                m, b = popt
+                p50 = (50 - b) / m
+                d = np.array([-p50 / m, -1 / m])
+                p50_err = np.sqrt(d @ pcov @ d)
+                diff = p50-0.5
+                ax_p50.errorbar(ch, diff, yerr=p50_err, xerr=xe, fmt="o", ms=5)
+
+                # Move the distribution to be centered
+                # Redo the mask because previously masked data
+                # might be relevant after the shift
+                xshift = ((f.index - pos[ch]) / self.cfg.pitch) - diff
+                shift_mask = (xshift >= 0) & (xshift <= 1)
+                xshift = xshift[shift_mask]
+                fpitch = f[shift_mask]
+                varpitch = var[shift_mask]
+                ax_shift.errorbar(xshift, 100 * fpitch, yerr=100 * np.sqrt(varpitch),
+                                xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
+
+                # Now we look at asymmetries in x and y
+                # Plot difference from ideal line.
+                # First we normalize
+                low, high = fpitch.min(), fpitch.max()
+                fnorm = (fpitch - low) / (high - low)
+                fnorm_err = np.sqrt(varpitch) / (high - low)
+                ax_norm.errorbar(xshift, 100*fnorm, yerr=100*fnorm_err,
+                                xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
+
+                # Now take the residual from optimum
+                ideal = 100 * (1 - xshift)
+                residual = 100 * fpitch - ideal
+                ax_res.errorbar(xshift, residual, yerr=100 * np.sqrt(varpitch), 
+                                xerr=xe / self.cfg.pitch, fmt="o", ms=5)
+
+                # Select left and right of p/2
+                # and get the extremi
+                left = xshift < 0.5
+                right = xshift >= 0.5
+                res_left = residual[left]
+                il = np.nanargmax(res_left.to_numpy())
+                left_extremum = res_left.iloc[il]
+                left_x = xshift[left][il]
+                left_err = np.sqrt(varpitch[left]).iloc[il]
+                res_right = residual[right]
+                ir = np.nanargmin(res_right.to_numpy())
+                right_extremum = res_right.iloc[ir]
+                right_x = xshift[right][ir]
+                right_err = np.sqrt(varpitch[right]).iloc[ir]
+                ax_extr.errorbar(left_x, left_extremum, yerr=100 * left_err, 
+                                xerr=xe / self.cfg.pitch, fmt="o", ms=5)
+                ax_extr.errorbar(right_x, right_extremum, yerr=100 * right_err, 
+                                xerr=xe / self.cfg.pitch, fmt="o", ms=5)
+
+
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             # Kept for overlay.py
@@ -335,6 +419,41 @@ class XScan(BaseAnalysis):
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
             plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
                           self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
+
+            ax_pitch.set_xlabel("Pitch")
+            ax_pitch.set_ylabel("Charge fraction [%]")
+            ax_pitch.set_title(title)
+            fig_pitch.savefig(outdir / "eta_pitch.png", dpi=150)
+
+            ax_p50.set_xlabel("Channel")
+            ax_p50.set_ylabel("Distance from p/2 at Q = 50%")
+            ax_p50.set_title(title)
+            fig_p50.savefig(outdir / "p50.png", dpi=150)
+
+            ax_shift.set_xlabel("Pitch")
+            ax_shift.set_ylabel("Charge fraction [%]")
+            ax_shift.set_title(title)
+            fig_shift.savefig(outdir / "eta_pitch_shifted.png", dpi=150)
+
+            ax_norm.set_xlabel("Pitch")
+            ax_norm.set_ylabel("Charge fraction [%]")
+            ax_norm.set_title(title)
+            ax_norm.plot([0, 1], [100, 0], "k--", lw=1, label="Theoretical optimum")
+            ax_norm.legend(fontsize="small", framealpha=0.8)
+            fig_norm.savefig(outdir / "eta_norm.png", dpi=150)
+
+            ax_res.set_xlabel("Pitch")
+            ax_res.set_ylabel("Residual")
+            ax_res.set_title(title)
+            ax_res.axhline(0, color="k", ls="--", lw=1)
+            fig_res.savefig(outdir / "eta_residual.png", dpi=150)
+
+            ax_extr.set_xlabel("Pitch")
+            ax_extr.set_ylabel("Residual")
+            ax_extr.set_title(title)
+            ax_extr.axhline(0, color="k", ls="--", lw=1)
+            fig_extr.savefig(outdir / "eta_residual_extremum.png", dpi=150)
+
 
 
 if __name__ == "__main__":
