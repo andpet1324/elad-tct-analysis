@@ -336,10 +336,16 @@ class XScan(BaseAnalysis):
             if values.size == 0 or np.all(np.isnan(values)):
                 return {}, norm
             if norm is None:
-                # The normalization: 1 is the mean eta at the channel (within 0.1 p of it) and 0 the mean eta
-                # at the next channel (within 0.1 p), so one low tail or outlier does not set the scale
-                high, low = np.nanmean(values[positions <= 0.1]), np.nanmean(values[positions >= 0.9])
-                if not high > low:   # no points at an end, or no sharing: fall back on the extremes
+                # The normalization: 1 is the mean eta at the channel (within 0.1 p of it) and 0.5 the mean eta
+                # in the middle between two channels (0.45 to 0.55 p), where the curves of neighbouring
+                # channels cross. So 0 is as far below the middle as 1 is above it, which makes the
+                # crossing 50 %. The mean over the points means one tail or outlier does not set the scale
+                at_channel = values[positions <= 0.1]
+                middle = values[(positions >= 0.45) & (positions <= 0.55)]
+                if at_channel.size and middle.size and np.nanmean(at_channel) > np.nanmean(middle):
+                    high = np.nanmean(at_channel)
+                    low = 2 * np.nanmean(middle) - high
+                else:   # no points there, or no sharing: fall back on the extremes
                     low, high = np.nanmin(values), np.nanmax(values)
             else:
                 low, high = norm

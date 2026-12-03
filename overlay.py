@@ -41,15 +41,18 @@ def curves_of(scan: XScan, key: str, zoom: float | None) -> list:
 
 
 def normalization(curves: list) -> tuple[float, float]:
-    """(low, high): 1 is the mean eta at the channel (within 0.1 p) and 0 the mean eta at the neighbouring
-    channel (0.9 to 1.1 p away). Not the extremes, so one low tail or outlier does not set the scale"""
+    """(low, high): 1 is the mean eta at the channel (within 0.1 p) and 0.5 the mean eta in the middle
+    between two channels (0.45 to 0.55 p away), where the curves of neighbouring channels cross. So 0 is as
+    far below the middle as 1 is above it, and the crossing is 50 %. Means and not extremes, so one low
+    tail or outlier does not set the scale"""
     dist = np.abs(np.concatenate([c - ch for c, _, _, _, ch in curves]))
     values = np.concatenate([y for _, y, _, _, _ in curves])
-    high = np.nanmean(values[dist <= 0.1]) if np.any(dist <= 0.1) else np.nan
-    low = np.nanmean(values[(dist >= 0.9) & (dist <= 1.1)]) if np.any((dist >= 0.9) & (dist <= 1.1)) else np.nan
-    if not high > low:   # no points at an end, or no sharing: fall back on the extremes
-        low, high = np.nanmin(values), np.nanmax(values)
-    return low, high
+    at_channel = values[dist <= 0.1]
+    middle = values[(dist >= 0.45) & (dist <= 0.55)]
+    if at_channel.size and middle.size and np.nanmean(at_channel) > np.nanmean(middle):
+        high = np.nanmean(at_channel)
+        return 2 * np.nanmean(middle) - high, high
+    return np.nanmin(values), np.nanmax(values)   # no points there, or no sharing: the extremes
 
 
 def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.Path,
