@@ -17,6 +17,7 @@ import sys
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as tck
+import numpy as np
 import pandas as pd
 
 from base_analysis import isdir
@@ -30,21 +31,29 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
     """Eta of every channel of both datasets in one plot, one colour per dataset.
     The x positions of the scans differ, so each point is placed relative to its own channel:
     channel + (x - channel position) / pitch, a continuous channel axis.
-    normalize scales each dataset so its smallest eta is 0 and its largest is 1, to compare the shapes.
+    normalize scales each dataset so its smallest eta is 0 and its largest is 1, to compare the shapes
+    (with zoom, only the points in the zoomed interval count).
     zoom = N only shows the interval between channel N and N+1"""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
         frac, err, _, xerr, pos = scan.eta[key]
         pitch = scan.cfg.pitch
-        if normalize:
-            low, high = frac.min().min(), frac.max().max()   # min goes to 0, max to 1
-            frac, err = (frac - low) / (high - low), err / (high - low)
-        for i, ch in enumerate(frac.columns):
+        # Points per channel, only the ones in the zoomed interval
+        curves = []
+        for ch in frac.columns:
             xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
             c = (ch + (frac.index - pos[ch]) / pitch).to_numpy()
-            keep = (c >= zoom) & (c <= zoom + 1) if zoom is not None else slice(None)   # only the zoomed interval
-            ax.errorbar(c[keep], frac[ch].to_numpy()[keep], yerr=err[ch].to_numpy()[keep], xerr=xe / pitch,
-                        color=color, label=label if i == 0 else None)
+            keep = (c >= zoom) & (c <= zoom + 1) if zoom is not None else slice(None)
+            curves.append((c[keep], frac[ch].to_numpy()[keep], err[ch].to_numpy()[keep], xe / pitch))
+        scale, low = 1.0, 0.0
+        if normalize:
+            # Min goes to 0 and max to 1, over the plotted points only
+            values = np.concatenate([y for _, y, _, _ in curves])
+            low, high = np.nanmin(values), np.nanmax(values)
+            scale = high - low
+        for i, (c, y, e, xe) in enumerate(curves):
+            ax.errorbar(c, (y - low) / scale, yerr=e / scale, xerr=xe, color=color,
+                        label=label if i == 0 else None)
     # Theoretical optimum, linear charge sharing: eta falls from 1 at the channel to 0 at the next channel
     top = 1 if normalize else 100
     for i, ch in enumerate(sorted(set().union(*(scan.eta[key][0].columns for scan in scans)))):
