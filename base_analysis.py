@@ -1,10 +1,5 @@
 """
-Template base class for the TCT scan analyses.
-
-NOT TESTED, meant to be reviewed.
-
-    parse args + config -> cache raw data -> find delay -> for every run: clean (pipeline of
-    steps, see cleaning.py) and extract the numbers -> results cache -> plot
+TCT scan analysis.
 
 The numbers every analysis needs are extracted here, in extract(): ADC_CLEAN, CHANNEL_HITS
 and INTEGRALS. They are the same for all analyses, so all of them share one results cache and
@@ -130,8 +125,8 @@ class BaseAnalysis(ABC):
         "title_tag": None   # Extra tag to put in title
     }
 
-    # Keys that only plot() or the data reading uses. A change recomputes nothing.
-    # Every other key changes the results, so a change runs the analysis again.
+    # Keys that only plot() or the data reading uses. 
+    # Changing these do not re-run the analysis
     PLOT_KEYS: tuple[str, ...] = ("pitch", "style", "plot_run", "chunk_size", "xmin", "xmax",
                                   "eta_neighbours", "xerr", "zerr", "fit_model", "depth", "title_tag",)
 
