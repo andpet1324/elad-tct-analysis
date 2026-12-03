@@ -20,12 +20,11 @@ chfocus = 155
 hit_threshold = 30
 
 # Delay search
-time_threshold = 30
+time_threshold = 40
 
 default_delay = 50
 default_time_window = 10.0
-# Just uses default values
-use_default_delay = true
+use_default_delay = false
 
 # Make a plot after each cleaning step for this run
 plot_run = 10
@@ -53,7 +52,7 @@ zerr = 0.00125 # 1.25 micron
 fit_model = "box_gaussian"
 
 # Channel to x position [mm]. Written by x-scan.py, other scans can use it as cfg.ch_to_x
-ch_to_x = {155 = 21.306502625948802, 156 = 21.36113616949979, 157 = 21.415769713050775, 158 = 21.470403256601763, 159 = 21.525036800152748, 160 = 21.579670343703732}
-ch_to_x_corr = {155 = 21.306502625948802, 156 = 21.361502625948802, 157 = 21.4165026259488, 158 = 21.4715026259488, 159 = 21.5265026259488, 160 = 21.5815026259488}
+ch_to_x = {155 = 21.305999483380994, 156 = 21.361599567958283, 157 = 21.417199652535572, 158 = 21.472799737112858, 159 = 21.52839982169015, 160 = 21.583999906267437}
+ch_to_x_corr = {155 = 21.305999483380994, 156 = 21.360999483380994, 157 = 21.415999483380993, 158 = 21.470999483380993, 159 = 21.525999483380993, 160 = 21.580999483380992}
 
 title_tag = "VLD"

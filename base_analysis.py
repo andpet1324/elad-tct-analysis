@@ -392,7 +392,7 @@ class BaseAnalysis(ABC):
 
     # ---------------- Analysis ----------------
     def analyze_all(self) -> None:
-        """Clean every run and extract its numbers, one run at a time so that nothing piles up in memory"""
+        """Clean every run and extract its numbers"""
         self.find_delay()
         self.steps.set_total(len(self.paths) or None)
         self._frames = []
@@ -483,7 +483,6 @@ class BaseAnalysis(ABC):
             self.ctx = Context(cfg=self.cfg, pedestals=self.pedestals,
                                fast_common_mode=self.args.fast_common_mode)
 
-            # Finished results first, then the data itself
             have_results = self.load_results()
             if self.args.plot_only and not have_results:
                 raise SystemExit("--plot-only needs saved results, run once without it")
