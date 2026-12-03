@@ -303,14 +303,105 @@ class XScan(BaseAnalysis):
         else:
             print("No angle correction available (ch_to_x fit failed)")
 
-        # Eta-function, for the uncorrected and the corrected data
+        # Eta-function, for the uncorrected and the angle corrected data. All the eta plots go to eta/,
+        # the angle corrected ones to eta/angle_corrected/, and the ones with the eta = 0.5 offset
+        # correction to an offset_corrected/ folder inside of each of them
         title0 = title
+        etadir = isdir(self.plotdir / "eta")
+        pitch = self.cfg.pitch
+        pitch_um = 1000 * pitch
+        eta_title = self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}")
+        ch_colors = {ch: plt.get_cmap("turbo", len(active))(i) for i, ch in enumerate(active)}   # as in plot_adc
+
+        def eta_plots(frac, err_frac, vis, pos, xerr, outdir):
+            """All the eta plots of one set into outdir. Returns for each channel the position where the
+            normalized eta is 0.5, minus p/2, in units of the pitch (only channels where it crosses 0.5)"""
+            plot_adc(100 * frac, 100 * err_frac, active, vis, eta_title, outdir / "eta-function.png",
+                     self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
+
+            # Only the interval between a channel and the next: u = 0 at the channel, u = 1 at the next
+            # one, so every channel covers the same parameter space 0-1
+            interval = []   # per channel: (channel, position 0-1, fraction in %, its error, x error)
+            for ch in frac.columns:
+                f, e = frac[ch], err_frac[ch]
+                u = ((f.index.to_series() - pos[ch]) / pitch).to_numpy()
+                inside = (u >= 0) & (u <= 1) & f.notna().to_numpy()
+                xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
+                interval.append((ch, u[inside], 100 * f.to_numpy()[inside], 100 * e.to_numpy()[inside], xe / pitch))
+            values = np.concatenate([y for _, _, y, _, _ in interval])
+            if values.size == 0 or np.all(np.isnan(values)):
+                return {}
+            low, high = np.nanmin(values), np.nanmax(values)
+            scale = high - low
+
+            # Plain and normalized: the normalized one has the smallest fraction at 0 and the largest at 1
+            for normalize in (False, True):
+                fig, ax = plt.subplots()
+                for ch, u, y, e, xe in interval:
+                    offset, s = (low, scale) if normalize else (0.0, 1.0)
+                    ax.errorbar(u, (y - offset) / s, yerr=e / s, xerr=xe, color=ch_colors[ch])
+                ax.set_xlim(0, 1)
+                ax.set_xlabel(f"Position from channel [pitch, p = {pitch_um:g} µm]")
+                ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0", "p/4", "p/2", "3p/4", "p"])
+                ax.set_ylabel("Normalized charge fraction" if normalize else "Charge fraction [%]")
+                ax.set_title(eta_title)
+                ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+                fig.savefig(outdir / ("eta-function_interval_normalized.png" if normalize
+                                      else "eta-function_interval.png"), dpi=150)
+                plt.close(fig)
+
+            # Residual in x of the position from the ideal linear sharing, where the normalized eta
+            # falls from 1 to 0 over the interval: ideal position u = 1 - eta, residual = u - (1 - eta)
+            fig, ax = plt.subplots()
+            for ch, u, y, e, xe in interval:
+                eta = (y - low) / scale
+                # u and eta are independent measurements, errors in quadrature
+                ax.errorbar(eta, (u - (1 - eta)) * pitch_um, yerr=np.hypot(xe, e / scale) * pitch_um,
+                            color=ch_colors[ch])
+            ax.axhline(0, color="k", ls="--", lw=1)
+            ax.set_xlim(0, 1)
+            ax.set_xlabel("Normalized charge fraction")
+            ax.set_ylabel("Residual in x from ideal [µm]")
+            ax.set_title(eta_title)
+            ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
+            ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+            fig.savefig(outdir / "eta-function_residual_normalized.png", dpi=150)
+            plt.close(fig)
+
+            # Per channel: where the normalized eta crosses 0.5 (interpolated between the two points
+            # around it), and how far that position is from p/2 (u = 0.5)
+            shifts, shift_err = {}, {}
+            for ch, u, y, e, xe in interval:
+                eta, eta_err = (y - low) / scale, e / scale
+                order = np.argsort(u)
+                u, eta, eta_err = u[order], eta[order], eta_err[order]
+                cross = np.flatnonzero((eta[:-1] - 0.5) * (eta[1:] - 0.5) <= 0)
+                cross = cross[eta[cross] != eta[cross + 1]]
+                if cross.size == 0:
+                    continue   # eta never crosses 0.5 in this channel
+                i = cross[0]
+                slope = (eta[i + 1] - eta[i]) / (u[i + 1] - u[i])
+                u_half = u[i] + (0.5 - eta[i]) / slope
+                shifts[ch] = u_half - 0.5
+                # Error: eta error at the crossing turned into a position error, plus the x error
+                shift_err[ch] = np.hypot(np.mean(eta_err[i:i + 2]) / abs(slope), xe)
+            fig, ax = plt.subplots()
+            ax.errorbar(list(shifts), [s * pitch_um for s in shifts.values()],
+                        yerr=[shift_err[ch] * pitch_um for ch in shifts], fmt="o", ms=5)
+            ax.axhline(0, color="k", ls="--", lw=1)
+            ax.set_xlabel("Channel")
+            ax.set_ylabel("Position at eta = 0.5 minus p/2 [µm]")
+            ax.set_title(eta_title)
+            ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
+            ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+            fig.savefig(outdir / "eta-function_half_offset_normalized.png", dpi=150)
+            plt.close(fig)
+            return shifts
+
         for outdir, xerr, pos, charge, charge_err in sets:
             vis = [(ch, x) for ch, x in pos.items() if self.cfg.xmin <= x <= self.cfg.xmax]
             frac = {}
             err_frac = {}
-            ch_colors = {ch: plt.get_cmap("turbo", len(active))(i) for i, ch in enumerate(active)}   # as in plot_adc
-            interval = []   # per channel: (channel, position 0-1, fraction in %, its error, x error)
             for ch in active:
                 cols = [c for c in np.linspace(
                     ch-self.cfg.eta_neighbours, 
@@ -330,89 +421,28 @@ class XScan(BaseAnalysis):
 
                 frac[ch] = f
                 err_frac[ch] = np.sqrt(var)
-
-                # Only the interval between this channel and the next: u = 0 at the channel, u = 1 at
-                # the next one, so every channel covers the same parameter space 0-1
-                u = ((f.index.to_series() - pos[ch]) / self.cfg.pitch).to_numpy()
-                inside = (u >= 0) & (u <= 1) & f.notna().to_numpy()
-                xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
-                interval.append((ch, u[inside], 100 * f.to_numpy()[inside],
-                                 100 * np.sqrt(var).to_numpy()[inside], xe / self.cfg.pitch))
-
-            # Plain and normalized: the normalized one has the smallest fraction at 0 and the largest at 1
-            values = np.concatenate([y for _, _, y, _, _ in interval])
-            low, high = np.nanmin(values), np.nanmax(values)
-            for normalize in (False, True):
-                fig, ax = plt.subplots()
-                for ch, u, y, e, xe in interval:
-                    scale, offset = (high - low, low) if normalize else (1.0, 0.0)
-                    ax.errorbar(u, (y - offset) / scale, yerr=e / scale, xerr=xe, color=ch_colors[ch])
-                ax.set_xlim(0, 1)
-                ax.set_xlabel(f"Position from channel [pitch, p = {1000 * self.cfg.pitch:g} µm]")
-                ax.set_xticks([0, 0.25, 0.5, 0.75, 1], ["0", "p/4", "p/2", "3p/4", "p"])
-                ax.set_ylabel("Normalized charge fraction" if normalize else "Charge fraction [%]")
-                ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
-                ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
-                fig.savefig(outdir / ("eta-function_interval_normalized.png" if normalize
-                                      else "eta-function_interval.png"), dpi=150)
-                plt.close(fig)
-
-                if normalize:
-                    # Residual in x of the position from the ideal linear sharing, where the normalized eta
-                    # falls from 1 to 0 over the interval: ideal position u = 1 - eta, residual = u - (1 - eta)
-                    pitch_um = 1000 * self.cfg.pitch
-                    fig, ax = plt.subplots()
-                    for ch, u, y, e, xe in interval:
-                        eta = (y - low) / scale
-                        # u and eta are independent measurements, errors in quadrature
-                        ax.errorbar(eta, (u - (1 - eta)) * pitch_um, yerr=np.hypot(xe, e / scale) * pitch_um,
-                                    color=ch_colors[ch])
-                    ax.axhline(0, color="k", ls="--", lw=1)
-                    ax.set_xlim(0, 1)
-                    ax.set_xlabel("Normalized charge fraction")
-                    ax.set_ylabel("Residual in x from ideal [µm]")
-                    ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
-                    ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
-                    ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
-                    fig.savefig(outdir / "eta-function_residual_normalized.png", dpi=150)
-                    plt.close(fig)
-
-                    # Per channel: where the normalized eta crosses 0.5 (interpolated between the two points
-                    # around it), and how far that position is from p/2 (u = 0.5)
-                    chs, shift, shift_err = [], [], []
-                    for ch, u, y, e, xe in interval:
-                        eta, eta_err = (y - low) / scale, e / scale
-                        order = np.argsort(u)
-                        u, eta, eta_err = u[order], eta[order], eta_err[order]
-                        cross = np.flatnonzero((eta[:-1] - 0.5) * (eta[1:] - 0.5) <= 0)
-                        cross = cross[eta[cross] != eta[cross + 1]]
-                        if cross.size == 0:
-                            continue   # eta never crosses 0.5 in this channel
-                        i = cross[0]
-                        slope = (eta[i + 1] - eta[i]) / (u[i + 1] - u[i])
-                        u_half = u[i] + (0.5 - eta[i]) / slope
-                        # Error: eta error at the crossing turned into a position error, plus the x error
-                        u_err = np.hypot(np.mean(eta_err[i:i + 2]) / abs(slope), xe)
-                        chs.append(ch)
-                        shift.append((u_half - 0.5) * pitch_um)
-                        shift_err.append(u_err * pitch_um)
-                    fig, ax = plt.subplots()
-                    ax.errorbar(chs, shift, yerr=shift_err, fmt="o", ms=5)
-                    ax.axhline(0, color="k", ls="--", lw=1)
-                    ax.set_xlabel("Channel")
-                    ax.set_ylabel("Position at eta = 0.5 minus p/2 [µm]")
-                    ax.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
-                    ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
-                    ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
-                    fig.savefig(outdir / "eta-function_half_offset_normalized.png", dpi=150)
-                    plt.close(fig)
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
-            title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
-            plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
-                          self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
-            
+
+            setdir = etadir if outdir == adcdir else isdir(etadir / "angle_corrected")
+            shifts = eta_plots(frac, err_frac, vis, pos, xerr, setdir)
+
+            # Offset correction: move each channel so that its eta = 0.5 sits at p/2. The corrected
+            # value at x is the measured one at x + shift, channels without a crossing are left out
+            if not shifts:
+                print(f"No eta = 0.5 crossing found in {setdir}, no offset correction")
+                continue
+            x_vals = frac.index.to_numpy(dtype=float)
+            frac_c, err_c = frac.copy(), err_frac.copy()
+            for ch in frac.columns:
+                if ch not in shifts:
+                    frac_c[ch], err_c[ch] = np.nan, np.nan
+                    continue
+                xs = x_vals + shifts[ch] * pitch
+                frac_c[ch] = np.interp(xs, x_vals, frac[ch].to_numpy(), left=np.nan, right=np.nan)
+                err_c[ch] = np.interp(xs, x_vals, err_frac[ch].to_numpy(), left=np.nan, right=np.nan)
+            eta_plots(frac_c, err_c, vis, pos, xerr, isdir(setdir / "offset_corrected"))
 
 
 
