@@ -314,11 +314,13 @@ class XScan(BaseAnalysis):
         eta_title = self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}")
         ch_colors = {ch: plt.get_cmap("turbo", len(active))(i) for i, ch in enumerate(active)}   # as in plot_adc
 
-        def eta_plots(frac, err_frac, vis, pos, xerr, outdir, norm=None):
+        def eta_plots(frac, err_frac, vis, pos, xerr, outdir, norm=None, tilt=False):
             """All the eta plots of one set into outdir. Returns (shifts, norm): for each channel the offset
             of its eta = 0.5 positions from p/2 (mean of the right and left side, in units of the pitch,
             only channels where it crosses 0.5), and the normalization (low, high) in %. Pass norm to use
-            the normalization of another set, so that the 0.5 levels of the two are the same"""
+            the normalization of another set, so that the 0.5 levels of the two are the same.
+            tilt = True also fits the sensor tilt from the offsets, only meaningful when pos is the ideal
+            model with a slope of exactly p (the angle corrected set)"""
             plot_adc(100 * frac, 100 * err_frac, active, vis, eta_title, outdir / "eta-function.png",
                      self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
 
@@ -435,6 +437,34 @@ class XScan(BaseAnalysis):
             ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
             fig.savefig(outdir / "eta-function_half_offset_normalized.png", dpi=150)
             plt.close(fig)
+
+            # Tilt from the offsets: the positions are the ideal ones (slope p), so the offsets of the
+            # channels from them have a slope m = p cos(phi) - p, phi = arccos(1 + m/p). Signed as in the
+            # fit of the peak positions: below the pitch arccos(r), above it -arccos(1/r)
+            if tilt and len(sides["Mean"]) >= 3:
+                def angle(r):
+                    return np.rad2deg(np.arccos(r) if r <= 1 else -np.arccos(1 / r))
+                chs = np.array(list(sides["Mean"]))
+                off = np.array([o for o, _ in sides["Mean"].values()]) * pitch   # mm
+                off_err = np.array([err for _, err in sides["Mean"].values()]) * pitch
+                (m, b), cov = np.polyfit(chs, off, 1, w=1 / off_err, cov=True)
+                ratio, ratio_err = 1 + m / pitch, np.sqrt(cov[0, 0]) / pitch
+                phi = angle(ratio)
+                phi_err = (angle(ratio - ratio_err) - angle(ratio + ratio_err)) / 2
+                print(f"Tilt from the eta offsets in {outdir}: {phi:.2f} +- {phi_err:.2f} degrees "
+                      f"(slope {1000 * m:.3f} um per channel)")
+                fig, ax = plt.subplots()
+                ax.errorbar(chs, 1000 * off, yerr=1000 * off_err, fmt="o", ms=5, label="Mean of the two sides")
+                ax.plot(chs, 1000 * np.polyval([m, b], chs), color="C1",
+                        label=rf"Fit: slope = {1000 * m:.3f} µm/channel, $\phi$ = {phi:.2f}$\pm${phi_err:.2f} degrees")
+                ax.legend(fontsize="small", framealpha=0.8)
+                ax.set_xlabel("Channel")
+                ax.set_ylabel("Offset from the ideal position [µm]")
+                ax.set_title(eta_title)
+                ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
+                ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+                fig.savefig(outdir / "eta-function_tilt.png", dpi=150)
+                plt.close(fig)
             return shifts, (low, high)
 
         for outdir, xerr, pos, charge, charge_err in sets:
@@ -466,7 +496,7 @@ class XScan(BaseAnalysis):
             self.eta[eta_key] = (100 * frac, 100 * err_frac, vis, xerr, pos)
 
             setdir = etadir if outdir == adcdir else isdir(etadir / "angle_corrected")
-            shifts, norm = eta_plots(frac, err_frac, vis, pos, xerr, setdir)
+            shifts, norm = eta_plots(frac, err_frac, vis, pos, xerr, setdir, tilt=(outdir == adccorr))
 
             # Offset correction: move each channel so that its eta = 0.5 positions sit at +-p/2 (the mean
             # of the right and left side). The corrected value at x is the measured one at x + shift,
