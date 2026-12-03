@@ -245,11 +245,13 @@ class XScan(BaseAnalysis):
 
         fig, ax = plt.subplots(1, 1)
         ax.errorbar(adc_sum_x.index, adc_sum_x.values, yerr=err_sum_x.values, xerr=self.cfg.xerr, fmt="o-", capsize=3)
-        ax.set_xlabel("x")
-        ax.set_ylabel("sum of value")
         ax.set_xlim(self.cfg.xmin, self.cfg.xmax)
         ax.set_xlabel("Position in x [mm]")
         ax.set_ylabel("Total ADC")
+        ax.set_title(self.tag_title(title), pad=40)
+        ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
+        ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
+        ax.tick_params(which="both", width=1, direction="out")
 
         # Channel numbers on the top axis, at the channel positions
         ax_top = ax.twiny()
