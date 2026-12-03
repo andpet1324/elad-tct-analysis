@@ -39,6 +39,11 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
             xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
             ax.errorbar(ch + (frac.index - pos[ch]) / pitch, frac[ch], yerr=err[ch], xerr=xe / pitch,
                         color=color, label=label if i == 0 else None)
+    # Theoretical optimum, linear charge sharing: eta falls from 1 at the channel to 0 at the next channel
+    top = 1 if normalize else 100
+    for i, ch in enumerate(sorted(set().union(*(scan.eta[key][0].columns for scan in scans)))):
+        ax.plot([ch - 1, ch, ch + 1], [0, top, 0], "k--", lw=1,
+                label="Theoretical optimum" if i == 0 else None)
     cfg = scans[0].cfg
     ax.set_xlabel("Channel")
     ax.set_ylabel("Normalized charge fraction" if normalize else "Charge fraction [%]")
