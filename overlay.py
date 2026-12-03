@@ -57,8 +57,8 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
     # Theoretical optimum, linear charge sharing: eta falls from 1 at the channel to 0 at the next channel
     top = 1 if normalize else 100
     channels = sorted(set().union(*(scan.eta[key][0].columns for scan in scans)))
-    if zoom is not None:   # only the two channels at the ends of the interval
-        channels = [ch for ch in channels if zoom <= ch <= zoom + 1]
+    # Only with zoom, and then only the two channels at the ends of the interval
+    channels = [ch for ch in channels if zoom <= ch <= zoom + 1] if zoom is not None else []
     for i, ch in enumerate(channels):
         ax.plot([ch - 1, ch, ch + 1], [0, top, 0], "k--", lw=1,
                 label="Theoretical optimum" if i == 0 else None)
