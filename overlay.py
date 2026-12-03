@@ -23,31 +23,24 @@ COLORS = ("C0", "C3")
 
 
 def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.Path) -> None:
-    """Eta of every channel of both datasets in one plot, one colour per dataset"""
+    """Eta of every channel of both datasets in one plot, one colour per dataset.
+    The x positions of the scans differ, so each point is placed relative to its own channel:
+    channel + (x - channel position) / pitch, a continuous channel axis"""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
-        frac, err, _, xerr = scan.eta[key]
+        frac, err, _, xerr, pos = scan.eta[key]
+        pitch = scan.cfg.pitch
         for i, ch in enumerate(frac.columns):
             xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
-            ax.errorbar(frac.index, frac[ch], yerr=err[ch], xerr=xe, color=color,
-                        label=label if i == 0 else None)
+            ax.errorbar(ch + (frac.index - pos[ch]) / pitch, frac[ch], yerr=err[ch], xerr=xe / pitch,
+                        color=color, label=label if i == 0 else None)
     cfg = scans[0].cfg
-    ax.set_xlim(cfg.xmin, cfg.xmax)
-    ax.set_xlabel("Position in x [mm]")
+    ax.set_xlabel("Channel")
     ax.set_ylabel("Charge fraction [%]")
     ax.legend(fontsize="small", framealpha=0.8)
     ax.xaxis.set_minor_locator(tck.AutoMinorLocator())
     ax.yaxis.set_minor_locator(tck.AutoMinorLocator())
-
-    # Channel numbers of the first dataset on top
-    ax_top = ax.twiny()
-    ax_top.set_xlim(ax.get_xlim())
-    visible = scans[0].eta[key][2]
-    ax_top.set_xticks([x for _, x in visible])
-    ax_top.set_xticklabels([str(int(ch)) for ch, _ in visible])
-    ax_top.tick_params(axis="x", labelrotation=90, labelsize="x-small")
-    ax_top.set_xlabel("Channel")
-    ax_top.set_title(scans[0].tag_title(rf"$\eta$ neighbours = $\pm${cfg.eta_neighbours}"))
+    ax.set_title(scans[0].tag_title(rf"$\eta$ neighbours = $\pm${cfg.eta_neighbours}"))
     fig.savefig(path, dpi=150, bbox_inches="tight")
     plt.close(fig)
 
