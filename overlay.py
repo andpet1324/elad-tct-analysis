@@ -8,7 +8,7 @@ x-scan on both first), with the arguments of x-scan. The two sets of arguments a
         -ped ped_a.csv -plots plots/a -conf a.toml -cache caches/a.parquet -- \
         -ped ped_b.csv -plots plots/b -conf b.toml -cache caches/b.parquet
 
-Add --zoom N anywhere in the arguments to only plot the interval between channel N and N+1.
+Add --zoom N in the arguments to only plot the interval between channel N and N+1.
 The files then get the suffix _zoomN.
 """
 

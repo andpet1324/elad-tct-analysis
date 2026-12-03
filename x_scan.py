@@ -309,6 +309,7 @@ class XScan(BaseAnalysis):
             vis = [(ch, x) for ch, x in pos.items() if self.cfg.xmin <= x <= self.cfg.xmax]
             frac = {}
             err_frac = {}
+            fig, ax = plt.subplots()
             for ch in active:
                 cols = [c for c in np.linspace(
                     ch-self.cfg.eta_neighbours, 
@@ -321,6 +322,13 @@ class XScan(BaseAnalysis):
                 f = q[ch] / s
                 near = (f.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
                 f = f.where(near.to_numpy())
+                # Map fraction to channels
+
+                # Only within the interval CH -> CH+1
+                mask = (cols > ch) & (cols < ch + 1)
+                qch = q[mask]
+                ech = e[mask]
+                # Plot The interval
 
                 # Error on f = Q_c / (Q_l + Q_c + Q_r), uncorrelated per-channel errors
                 s_c2 = e[ch] ** 2
@@ -335,6 +343,7 @@ class XScan(BaseAnalysis):
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
             plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
                           self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
+            
 
 
 
