@@ -353,7 +353,8 @@ class XScan(BaseAnalysis):
                 if fpitch.empty:
                     continue
 
-                near = (fpitch - 0.5).abs() < 0.2
+                near = (fpitch - 0.5).abs() < (fpitch.max() - fpitch.min()) / 8
+                # ax_pitch.errorbar(xpitch[near], 100*fpitch[near], yerr=100*np.sqrt(varpitch[near]), xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
                 if near.sum() < 3:
                     print(f"Ch {ch}: only {near.sum()} points near 50 %, skipping the fit")
                     continue
