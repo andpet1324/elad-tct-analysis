@@ -30,15 +30,15 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
     """Eta of every channel of both datasets in one plot, one colour per dataset.
     The x positions of the scans differ, so each point is placed relative to its own channel:
     channel + (x - channel position) / pitch, a continuous channel axis.
-    normalize divides each dataset by its largest eta, to compare the shapes.
+    normalize scales each dataset so its smallest eta is 0 and its largest is 1, to compare the shapes.
     zoom = N only shows the interval between channel N and N+1"""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
         frac, err, _, xerr, pos = scan.eta[key]
         pitch = scan.cfg.pitch
         if normalize:
-            peak = frac.max().max()
-            frac, err = frac / peak, err / peak
+            low, high = frac.min().min(), frac.max().max()   # min goes to 0, max to 1
+            frac, err = (frac - low) / (high - low), err / (high - low)
         for i, ch in enumerate(frac.columns):
             xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
             c = (ch + (frac.index - pos[ch]) / pitch).to_numpy()
