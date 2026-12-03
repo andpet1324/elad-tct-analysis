@@ -7,6 +7,9 @@ x-scan on both first), with the arguments of x-scan. The two sets of arguments a
     python3 overlay.py <outdir> <label A> <label B> \
         -ped ped_a.csv -plots plots/a -conf a.toml -cache caches/a.parquet -- \
         -ped ped_b.csv -plots plots/b -conf b.toml -cache caches/b.parquet
+
+Add --zoom N anywhere in the arguments to only plot the interval between channel N and N+1.
+The files then get the suffix _zoomN.
 """
 
 import pathlib
@@ -23,11 +26,12 @@ COLORS = ("C0", "C3")
 
 
 def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.Path,
-                normalize: bool = False) -> None:
+                normalize: bool = False, zoom: float | None = None) -> None:
     """Eta of every channel of both datasets in one plot, one colour per dataset.
     The x positions of the scans differ, so each point is placed relative to its own channel:
     channel + (x - channel position) / pitch, a continuous channel axis.
-    normalize divides each dataset by its largest eta, to compare the shapes"""
+    normalize divides each dataset by its largest eta, to compare the shapes.
+    zoom = N only shows the interval between channel N and N+1"""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
         frac, err, _, xerr, pos = scan.eta[key]
@@ -37,13 +41,17 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
             frac, err = frac / peak, err / peak
         for i, ch in enumerate(frac.columns):
             xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
-            ax.errorbar(ch + (frac.index - pos[ch]) / pitch, frac[ch], yerr=err[ch], xerr=xe / pitch,
+            c = (ch + (frac.index - pos[ch]) / pitch).to_numpy()
+            keep = (c >= zoom) & (c <= zoom + 1) if zoom is not None else slice(None)   # only the zoomed interval
+            ax.errorbar(c[keep], frac[ch].to_numpy()[keep], yerr=err[ch].to_numpy()[keep], xerr=xe / pitch,
                         color=color, label=label if i == 0 else None)
     # Theoretical optimum, linear charge sharing: eta falls from 1 at the channel to 0 at the next channel
     top = 1 if normalize else 100
     for i, ch in enumerate(sorted(set().union(*(scan.eta[key][0].columns for scan in scans)))):
         ax.plot([ch - 1, ch, ch + 1], [0, top, 0], "k--", lw=1,
                 label="Theoretical optimum" if i == 0 else None)
+    if zoom is not None:
+        ax.set_xlim(zoom, zoom + 1)
     cfg = scans[0].cfg
     ax.set_xlabel("Channel")
     ax.set_ylabel("Normalized charge fraction" if normalize else "Charge fraction [%]")
@@ -56,19 +64,30 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
 
 
 def main() -> None:
-    if len(sys.argv) < 5 or "--" not in sys.argv:
+    argv = sys.argv[1:]
+    zoom = None
+    if "--zoom" in argv:   # not an x-scan argument, take it out before the rest is passed on
+        i = argv.index("--zoom")
+        try:
+            zoom = float(argv[i + 1])
+        except (IndexError, ValueError):
+            sys.exit("--zoom needs a channel number, e.g. --zoom 96")
+        del argv[i:i + 2]
+    if len(argv) < 4 or "--" not in argv:
         sys.exit(__doc__)
-    outdir, label_a, label_b = isdir(pathlib.Path(sys.argv[1])), sys.argv[2], sys.argv[3]
-    split = sys.argv.index("--")
-    scans = [XScan(argv=sys.argv[4:split]), XScan(argv=sys.argv[split + 1:])]
+    outdir, label_a, label_b = isdir(pathlib.Path(argv[0])), argv[1], argv[2]
+    split = argv.index("--")
+    scans = [XScan(argv=argv[3:split]), XScan(argv=argv[split + 1:])]
+    suffix = "" if zoom is None else f"_zoom{zoom:g}"
     for scan in scans:
         scan.run()   # the eta functions are stored in scan.eta by plot()
 
     for key in ("raw", "corrected"):
         if all(key in scan.eta for scan in scans):
             name = "eta_overlay" if key == "raw" else f"eta_overlay_{key}"
-            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}.png")
-            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}_normalized.png", normalize=True)
+            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}{suffix}.png", zoom=zoom)
+            overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}_normalized{suffix}.png",
+                        normalize=True, zoom=zoom)
         else:
             print(f"No {key} eta function in both datasets, skipping")
 
