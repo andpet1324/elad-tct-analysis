@@ -115,16 +115,14 @@ def main() -> None:
     for scan in scans:
         scan.run()   # the eta functions are stored in scan.eta by plot()
 
-    # Raw, angle corrected (in the folder angle_corrected), and both of them with the offset
-    # correction (eta = 0.5 at p/2)
-    names = {"raw": "eta_overlay", "raw_offset": "eta_overlay_offset_corrected",
-             "corrected": "eta_overlay", "corrected_offset": "eta_overlay_offset_corrected"}
+    # Raw, and angle corrected (in the folder angle_corrected)
+    names = {"raw": "eta_overlay", "corrected": "eta_overlay"}
     for key, name in names.items():
         if all(key in scan.eta for scan in scans):
-            folder = isdir(outdir / "angle_corrected") if key.startswith("corrected") else outdir
+            folder = isdir(outdir / "angle_corrected") if key == "corrected" else outdir
             overlay_eta(scans, [label_a, label_b], key, folder / f"{name}{suffix}.png", zoom=zoom)
             overlay_eta(scans, [label_a, label_b], key, folder / f"{name}_normalized{suffix}.png",
-                        normalize=True, zoom=zoom, norm_key=key.removesuffix("_offset"))
+                        normalize=True, zoom=zoom)
         else:
             print(f"No {key} eta function in both datasets, skipping")
 
