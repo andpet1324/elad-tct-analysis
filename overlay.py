@@ -31,8 +31,8 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
     """Eta of every channel of both datasets in one plot, one colour per dataset.
     The x positions of the scans differ, so each point is placed relative to its own channel:
     channel + (x - channel position) / pitch, a continuous channel axis.
-    normalize scales each dataset so its smallest eta is 0 and its largest is 1, to compare the shapes
-    (with zoom, only the points in the zoomed interval count).
+    normalize scales each dataset so the eta at the channel is 1 and at the neighbouring channel 0, to
+    compare the shapes (with zoom, only the points in the zoomed interval count).
     zoom = N only shows the interval between channel N and N+1"""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
@@ -44,14 +44,20 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
             xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
             c = (ch + (frac.index - pos[ch]) / pitch).to_numpy()
             keep = (c >= zoom) & (c <= zoom + 1) if zoom is not None else slice(None)
-            curves.append((c[keep], frac[ch].to_numpy()[keep], err[ch].to_numpy()[keep], xe / pitch))
+            curves.append((c[keep], frac[ch].to_numpy()[keep], err[ch].to_numpy()[keep], xe / pitch, ch))
         scale, low = 1.0, 0.0
         if normalize:
-            # Min goes to 0 and max to 1, over the plotted points only
-            values = np.concatenate([y for _, y, _, _ in curves])
-            low, high = np.nanmin(values), np.nanmax(values)
+            # 1 is the mean eta at the channel (within 0.1 p) and 0 the mean eta at the neighbouring channel
+            # (0.9 to 1.1 p away), over the plotted points only. Not the extremes, so one low tail
+            # or outlier does not set the scale
+            dist = np.abs(np.concatenate([c - ch for c, _, _, _, ch in curves]))
+            values = np.concatenate([y for _, y, _, _, _ in curves])
+            high = np.nanmean(values[dist <= 0.1]) if np.any(dist <= 0.1) else np.nan
+            low = np.nanmean(values[(dist >= 0.9) & (dist <= 1.1)]) if np.any((dist >= 0.9) & (dist <= 1.1)) else np.nan
+            if not high > low:   # no points at an end, or no sharing: fall back on the extremes
+                low, high = np.nanmin(values), np.nanmax(values)
             scale = high - low
-        for i, (c, y, e, xe) in enumerate(curves):
+        for i, (c, y, e, xe, _) in enumerate(curves):
             ax.errorbar(c, (y - low) / scale, yerr=e / scale, xerr=xe, color=color,
                         label=label if i == 0 else None)
     # Theoretical optimum, linear charge sharing: eta falls from 1 at the channel to 0 at the next channel

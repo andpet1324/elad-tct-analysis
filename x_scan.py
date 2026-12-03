@@ -329,10 +329,15 @@ class XScan(BaseAnalysis):
                 inside = (u >= 0) & (u <= 1) & f.notna().to_numpy()
                 xe = xerr[ch] if isinstance(xerr, (dict, pd.Series)) else xerr   # per-channel x error allowed
                 interval.append((ch, u[inside], 100 * f.to_numpy()[inside], 100 * e.to_numpy()[inside], xe / pitch))
+            positions = np.concatenate([u for _, u, _, _, _ in interval])
             values = np.concatenate([y for _, _, y, _, _ in interval])
             if values.size == 0 or np.all(np.isnan(values)):
                 return {}
-            low, high = np.nanmin(values), np.nanmax(values)
+            # The normalization: 1 is the mean eta at the channel (within 0.1 p of it) and 0 the mean eta
+            # at the next channel (within 0.1 p), so one low tail or outlier does not set the scale
+            high, low = np.nanmean(values[positions <= 0.1]), np.nanmean(values[positions >= 0.9])
+            if not high > low:   # no points at an end, or no sharing: fall back on the extremes
+                low, high = np.nanmin(values), np.nanmax(values)
             scale = high - low
 
             # Plain and normalized: the normalized one has the smallest fraction at 0 and the largest at 1
