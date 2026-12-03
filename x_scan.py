@@ -317,26 +317,23 @@ class XScan(BaseAnalysis):
             fig_res, ax_res = plt.subplots(1,1)
             fig_extr, ax_extr = plt.subplots(1,1)
             for ch in active:
-                # cols = [c for c in np.linspace(
-                #     ch-self.cfg.eta_neighbours, 
-                #     ch+self.cfg.eta_neighbours, 
-                #     num=(2 * self.cfg.eta_neighbours + 1))]
-                cols = [c for c in np.linspace(
-                    ch, 
-                    ch+self.cfg.eta_neighbours, 
-                    num=(self.cfg.eta_neighbours + 1))]
-                q = charge.reindex(columns=cols)
-                e = charge_err.reindex(columns=cols)
+                # The channel and the neighbour on each side
+                q = charge.reindex(columns=[ch - 1, ch, ch + 1])
+                e = charge_err.reindex(columns=[ch - 1, ch, ch + 1])
 
-                s = q.sum(axis=1, min_count=2)
+                # Right of the channel the fraction is Q_c / (Q_c + Q_c+1), left of it Q_c / (Q_c-1 + Q_c)
+                right = (q.index.to_numpy() - pos[ch]) >= 0
+                neighbour = q[ch + 1].where(right, q[ch - 1])
+                neighbour_err = e[ch + 1].where(right, e[ch - 1])
+
+                s = q[ch] + neighbour          # NaN if the neighbour is missing
                 f = q[ch] / s
                 near = (f.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
                 f = f.where(near.to_numpy())
 
-                # Error on f = Q_c / (Q_l + Q_c + Q_r), uncorrelated per-channel errors
+                # Error on f = Q_c / (Q_c + Q_n), uncorrelated per-channel errors
                 s_c2 = e[ch] ** 2
-                # s_side2 = e[ch - 1] ** 2 + e[ch + 1] ** 2
-                s_side2 = e[ch + 1] ** 2
+                s_side2 = neighbour_err ** 2
                 var = ((1 - f) ** 2 * s_c2 + f ** 2 * s_side2) / s ** 2
 
                 frac[ch] = f
@@ -376,7 +373,7 @@ class XScan(BaseAnalysis):
                 d = np.array([-p50 / m, -1 / m])
                 p50_err = np.sqrt(d @ pcov @ d)
                 diff = p50-0.5
-                ax_p50.errorbar(ch, diff, yerr=p50_err, xerr=xe, fmt="o", ms=5)
+                ax_p50.errorbar(ch, diff, yerr=p50_err, fmt="o", ms=5)
 
                 # Move the distribution to be centered
                 # Redo the mask because previously masked data
