@@ -13,7 +13,7 @@ import warnings
 from scipy.optimize import OptimizeWarning
 
 from base_analysis import BaseAnalysis, isdir, ADC_CLEAN, CHANNEL_HITS
-from fits import fit_peak, spike_mask
+from fits import fit_peak, spike_mask, fit_tilt, stack_curves
 from plot_helpers import clean_adc, plot_adc
 
 
@@ -48,6 +48,7 @@ class XScan(BaseAnalysis):
         title = f"z = {', '.join(f'{v:.2f}' for v in sorted(zs))} mm, V = {', '.join(f'{v:g}' for v in sorted(volts))} V"
         residuals = None
         residuals_errors = None
+        phi = phierr = None   # tilt from the channel positions, set below if the fit works
         model_x = None   # channel positions of the unrotated sensor
 
         # HEATMAP CHANNEL VS X --------------------------
@@ -316,6 +317,7 @@ class XScan(BaseAnalysis):
             fig_norm, ax_norm = plt.subplots(1,1)
             fig_res, ax_res = plt.subplots(1,1)
             fig_extr, ax_extr = plt.subplots(1,1)
+            stack = []   # eta of every channel after the shift, to be averaged into one curve
             for ch in active:
                 # The channel and the neighbour on each side
                 q = charge.reindex(columns=[ch - 1, ch, ch + 1])
@@ -386,6 +388,8 @@ class XScan(BaseAnalysis):
                 varpitch = var[shift_mask]
                 ax_shift.errorbar(xshift, 100 * fpitch, yerr=100 * np.sqrt(varpitch),
                                 xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
+                stack.append(pd.DataFrame({"u": xshift, "y": 100 * fpitch.to_numpy(),
+                                           "var": 1e4 * varpitch.to_numpy()}))
 
                 # Now we look at asymmetries in x and y
                 # Plot difference from ideal line.
@@ -421,6 +425,37 @@ class XScan(BaseAnalysis):
                 ax_extr.errorbar(right_x, right_extremum, yerr=100 * right_err, 
                                 xerr=xe / self.cfg.pitch, fmt="o", ms=5)
 
+
+            # Tilt from the shape of the eta function. The channels are aligned by the shift above and
+            # averaged into one curve (u in pitches from the channel). The ideal sharing is a ramp from
+            # 100 % to 0 %, a tilt smears it over a box of width w = tan(phi) * depth / pitch, and the
+            # beam over a Gaussian of cfg.beam_sigma. Fit w, the centre and the two levels.
+            if stack:
+                stacked = stack_curves(pd.concat(stack))
+                fig_stack, ax_stack = plt.subplots(1, 1)
+                ax_stack.errorbar(stacked["u"], stacked["y"], yerr=stacked["err"], fmt="o", ms=5, label="Average of the channels")
+                ax_stack.plot([0, 1], [100, 0], "k--", lw=1, label="Theoretical optimum")
+                try:
+                    curve, popt_t, pcov_t = fit_tilt(stacked["u"], stacked["y"], stacked["err"],
+                                                     self.cfg.beam_sigma / self.cfg.pitch)
+                    w, w_err = popt_t[0], np.sqrt(pcov_t[0, 0])
+                    scale = self.cfg.pitch / self.cfg.depth      # w (pitches) -> tan(phi)
+                    phi_eta = np.rad2deg(np.arctan(w * scale))
+                    phi_eta_err = np.rad2deg(scale * w_err / (1 + (w * scale) ** 2))
+                    ur = np.linspace(0, 1, 200)
+                    ax_stack.plot(ur, curve(ur), color="C1",
+                                  label=rf"Fit: box width = {w:.3f}$\pm${w_err:.3f} p, $\phi$ = {phi_eta:.2f}$\pm${phi_eta_err:.2f} degrees")
+                    print(f"Tilt from the eta function in {outdir}: {phi_eta:.2f} +- {phi_eta_err:.2f} degrees "
+                          f"(box width {w:.3f} +- {w_err:.3f} pitches, beam sigma {1000 * self.cfg.beam_sigma:g} um)"
+                          + (f", from the channel positions: {phi:.2f} +- {phierr:.2f} degrees" if phi is not None else ""))
+                except (RuntimeError, ValueError) as err:
+                    print(f"Fit of the eta function failed with {err}")
+                ax_stack.legend(fontsize="small", framealpha=0.8)
+                ax_stack.set_xlabel("Position from channel [pitch]")
+                ax_stack.set_ylabel("Charge fraction [%]")
+                ax_stack.set_title(self.tag_title(title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"))
+                fig_stack.savefig(outdir / "eta_stacked_fit.png", dpi=150)
+                plt.close(fig_stack)
 
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)

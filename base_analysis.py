@@ -104,6 +104,7 @@ class BaseAnalysis(ABC):
         "allowance": 5,
         "pitch": 0.055,
         "depth": 0.210,
+        "beam_sigma": 0.0,   # Gaussian sigma of the beam at the sensor [mm], taken out of the blur when fitting the tilt
         "ch_to_x": {},          # channel -> x position [mm], saved by the x-scan with update_config()
         "ch_to_x_corr": {},     # same for the angle-corrected (unrotated model) positions, saved by the x-scan
         "eta_neighbours": 3,
@@ -132,7 +133,7 @@ class BaseAnalysis(ABC):
     # Keys that only plot() or the data reading uses. 
     # Changing these do not re-run the analysis
     PLOT_KEYS: tuple[str, ...] = ("pitch", "style", "plot_run", "chunk_size", "xmin", "xmax",
-                                  "eta_neighbours", "xerr", "zerr", "fit_model", "depth", "title_tag",)
+                                  "eta_neighbours", "xerr", "zerr", "fit_model", "depth", "beam_sigma", "title_tag",)
 
     # Names of the extra quantities your process() stores, e.g. QUANTITIES = (FIT_SIGMA,).
     # The common ones (COMMON) are always there.

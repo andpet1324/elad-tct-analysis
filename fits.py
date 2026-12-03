@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 from scipy.optimize import curve_fit
+from scipy.ndimage import gaussian_filter1d
 from scipy.special import erf
 
 def box_gaussian(x, A, x0, w, sigma, c):
@@ -129,3 +130,48 @@ def spike_mask(x: np.ndarray, y: np.ndarray):
     step = np.abs(np.diff(y, prepend=y[0]))
 
     return np.abs(step) < diff / 2
+
+def box_ramp(u, w, u0, amp, base, beam_sigma=0.0):
+    """Eta of ideal linear charge sharing, blurred by a tilt and the beam.
+
+    The ideal eta falls from 1 at u = 0 (the channel) to 0 at u = 1 (the next channel), as a ramp.
+    A tilt smears the charge over a box of width w, the beam over a Gaussian of beam_sigma, both in
+    pitches. u0 shifts the curve, the result is base + amp * (blurred ramp)."""
+    dx = 0.002
+    g = np.arange(-3, 4, dx)
+
+    def antiderivative(t):   # of the ramp clip(1 - t, 0, 1)
+        return np.where(t <= 0, t, np.where(t <= 1, t - t ** 2 / 2, 0.5))
+
+    w = max(w, 1e-6)
+    ramp = (antiderivative(g + w / 2) - antiderivative(g - w / 2)) / w   # mean of the ramp over the box
+    if beam_sigma > 0:
+        ramp = gaussian_filter1d(ramp, beam_sigma / dx, mode="nearest")
+    return base + amp * np.interp(np.asarray(u) - u0, g, ramp)
+
+
+def fit_tilt(u, y, yerr, beam_sigma=0.0):
+    """Fit box_ramp to the eta curve (u in pitches, y in %). Returns curve, popt = (w, u0, amp, base), pcov.
+    w is the width of the box in pitches, which is the tilt: w = tan(phi) * depth / pitch."""
+    def model(x, w, u0, amp, base):
+        return box_ramp(x, w, u0, amp, base, beam_sigma)
+    p0 = [0.2, 0.0, 100.0, 0.0]
+    bounds = ([0, -0.3, 0, -50], [1.5, 0.3, 200, 60])
+    popt, pcov = curve_fit(model, u, y, p0=p0, sigma=yerr, absolute_sigma=True, bounds=bounds)
+    return (lambda x: model(x, *popt)), popt, pcov
+
+
+def stack_curves(d: pd.DataFrame, nbins: int = 20) -> pd.DataFrame:
+    """Average many curves into one. d has the columns u (position in pitches, 0-1), y and var (variance of y).
+    Returns a row per bin of u with u, y (weighted mean) and err: the larger of the error from the
+    variances and the scatter of the points around the mean (error of the mean)."""
+    d = d.dropna()
+    d = d[d["var"] > 0].copy()
+    d["bin"] = pd.cut(d["u"], np.linspace(0, 1, nbins + 1), labels=False, include_lowest=True)
+    d["w"] = 1 / d["var"]
+    d["wy"] = d["w"] * d["y"]
+    g = d.groupby("bin")
+    out = pd.DataFrame({"u": g["u"].mean(), "y": g["wy"].sum() / g["w"].sum(),
+                        "stat": 1 / np.sqrt(g["w"].sum()), "scatter": g["y"].std() / np.sqrt(g["y"].count())})
+    out["err"] = out[["stat", "scatter"]].max(axis=1)
+    return out.reset_index(drop=True)
