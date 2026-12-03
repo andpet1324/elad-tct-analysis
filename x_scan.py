@@ -317,10 +317,14 @@ class XScan(BaseAnalysis):
             fig_res, ax_res = plt.subplots(1,1)
             fig_extr, ax_extr = plt.subplots(1,1)
             for ch in active:
+                # cols = [c for c in np.linspace(
+                #     ch-self.cfg.eta_neighbours, 
+                #     ch+self.cfg.eta_neighbours, 
+                #     num=(2 * self.cfg.eta_neighbours + 1))]
                 cols = [c for c in np.linspace(
-                    ch-self.cfg.eta_neighbours, 
+                    ch, 
                     ch+self.cfg.eta_neighbours, 
-                    num=(2 * self.cfg.eta_neighbours + 1))]
+                    num=(self.cfg.eta_neighbours + 1))]
                 q = charge.reindex(columns=cols)
                 e = charge_err.reindex(columns=cols)
 
@@ -331,7 +335,8 @@ class XScan(BaseAnalysis):
 
                 # Error on f = Q_c / (Q_l + Q_c + Q_r), uncorrelated per-channel errors
                 s_c2 = e[ch] ** 2
-                s_side2 = e[ch - 1] ** 2 + e[ch + 1] ** 2
+                # s_side2 = e[ch - 1] ** 2 + e[ch + 1] ** 2
+                s_side2 = e[ch + 1] ** 2
                 var = ((1 - f) ** 2 * s_c2 + f ** 2 * s_side2) / s ** 2
 
                 frac[ch] = f
