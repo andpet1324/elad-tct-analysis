@@ -24,7 +24,8 @@ class XScan(BaseAnalysis):
 
     # Contains the data per position basically
     def plot(self) -> None:
-        # The eta functions are kept here for overlay.py: "raw" and "corrected" -> (eta in %, error, visible channels, xerr, channel positions)
+        # The eta functions are kept here for overlay.py: "raw", "corrected" (angle) and the same with
+        # "_offset" (eta = 0.5 offset correction) -> (eta in %, error, visible channels, xerr, channel positions)
         self.eta = {}
         # Define subdirs
         fitdir = isdir(self.plotdir / "fits")
@@ -423,7 +424,8 @@ class XScan(BaseAnalysis):
                 err_frac[ch] = np.sqrt(var)
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
-            self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
+            eta_key = "corrected" if outdir == adccorr else "raw"
+            self.eta[eta_key] = (100 * frac, 100 * err_frac, vis, xerr, pos)
 
             setdir = etadir if outdir == adcdir else isdir(etadir / "angle_corrected")
             shifts = eta_plots(frac, err_frac, vis, pos, xerr, setdir)
@@ -443,6 +445,7 @@ class XScan(BaseAnalysis):
                 frac_c[ch] = np.interp(xs, x_vals, frac[ch].to_numpy(), left=np.nan, right=np.nan)
                 err_c[ch] = np.interp(xs, x_vals, err_frac[ch].to_numpy(), left=np.nan, right=np.nan)
             eta_plots(frac_c, err_c, vis, pos, xerr, isdir(setdir / "offset_corrected"))
+            self.eta[f"{eta_key}_offset"] = (100 * frac_c, 100 * err_c, vis, xerr, pos)
 
 
 

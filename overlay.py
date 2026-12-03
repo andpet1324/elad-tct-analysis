@@ -94,9 +94,11 @@ def main() -> None:
     for scan in scans:
         scan.run()   # the eta functions are stored in scan.eta by plot()
 
-    for key in ("raw", "corrected"):
+    # Raw, angle corrected, and both of them with the offset correction (eta = 0.5 at p/2)
+    names = {"raw": "eta_overlay", "corrected": "eta_overlay_corrected",
+             "raw_offset": "eta_overlay_offset_corrected", "corrected_offset": "eta_overlay_corrected_offset_corrected"}
+    for key, name in names.items():
         if all(key in scan.eta for scan in scans):
-            name = "eta_overlay" if key == "raw" else f"eta_overlay_{key}"
             overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}{suffix}.png", zoom=zoom)
             overlay_eta(scans, [label_a, label_b], key, outdir / f"{name}_normalized{suffix}.png",
                         normalize=True, zoom=zoom)
