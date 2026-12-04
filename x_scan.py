@@ -347,12 +347,10 @@ class XScan(BaseAnalysis):
                 xpitch = xpitch[pitch_mask]
                 fpitch = f[pitch_mask]
                 varpitch = var[pitch_mask]
-                # ax_contr.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
-                #                   color=colors[ch])
 
                 # Now plot contribution from right channel
                 tot_r = q[[ch, ch+1]].sum(axis=1, min_count=2)
-                fr = q[ch+1] / tot_r
+                fr = q[ch] / tot_r
                 s_c2 = e[ch] ** 2
                 s_side2 = e[ch + 1] ** 2
                 var = ((1 - fr) ** 2 * s_c2 + fr ** 2 * s_side2) / tot_r ** 2
@@ -361,17 +359,20 @@ class XScan(BaseAnalysis):
                 contr_r.append(pd.DataFrame({"u": xpitch, "y": 100*fpitch_r.to_numpy()}))
 
                 # And left
-                tot_l = q[[ch, ch-1]].sum(axis=1, min_count=2)
-                fl = q[ch-1] / tot_l
+                tot_l = q[[ch, ch+1]].sum(axis=1, min_count=2)
+                fl = q[ch+1] / tot_l
                 s_c2 = e[ch] ** 2
-                s_side2 = e[ch - 1] ** 2
+                s_side2 = e[ch + 1] ** 2
                 var = ((1 - fl) ** 2 * s_c2 + fl ** 2 * s_side2) / tot_l ** 2
                 fpitch_l = fl[pitch_mask]
                 varpitch_l = var[pitch_mask]
                 contr_l.append(pd.DataFrame({"u": xpitch, "y": 100*fpitch_l.to_numpy()}))
 
-                fpitch = fpitch + fpitch_l
+                fpitch = fpitch# + fpitch_l
                 contr_t.append(pd.DataFrame({"u": xpitch, "y": 100*fpitch.to_numpy()}))
+
+                # THIS IS THE ONLY FRACTION WE WANT TO LOOK AT!
+                fpitch = fpitch_r
 
                 ax_pitch.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
                                   color=colors[ch])
@@ -410,7 +411,7 @@ class XScan(BaseAnalysis):
                 xshift = ((f.index - pos[ch]) / self.cfg.pitch) - diff
                 shift_mask = (xshift >= 0) & (xshift <= 1)
                 xshift = xshift[shift_mask]
-                fpitch = f[shift_mask] + fl[shift_mask]
+                fpitch = fr[shift_mask]
                 varpitch = var[shift_mask]
                 ax_shift.errorbar(xshift, 100 * fpitch, yerr=100 * np.sqrt(varpitch),
                                 xerr=xe / self.cfg.pitch, color=colors[ch])
@@ -471,19 +472,14 @@ class XScan(BaseAnalysis):
             d_r["bin"] = pd.cut(d_r["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
             g_r = d_r.groupby("bin")
             ax_contr.errorbar(g_r["u"].mean(), g_r["y"].mean(), yerr=g_r["y"].std() / np.sqrt(g_r["y"].count()),
-                              fmt="--o", label="Right channel")
+                              fmt="--o", label="Left channel")
 
             d_l = pd.concat(contr_l).dropna()
             d_l["bin"] = pd.cut(d_l["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
             g_l = d_l.groupby("bin")
             ax_contr.errorbar(g_l["u"].mean(), g_l["y"].mean(), yerr=g_l["y"].std() / np.sqrt(g_l["y"].count()),
-                              fmt="-.x", label="Left channel")
+                              fmt="-.x", label="Right channel")
 
-            d_t = pd.concat(contr_t).dropna()
-            d_t["bin"] = pd.cut(d_t["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
-            g_t = d_t.groupby("bin")
-            ax_contr.errorbar(g_t["u"].mean(), g_t["y"].mean(), yerr=g_t["y"].std() / np.sqrt(g_t["y"].count()),
-                              fmt="-", label="Total")
             ax_contr.legend(fontsize="small", framealpha=0.8)
 
             ax_contr.set_xlabel("Pitch")
