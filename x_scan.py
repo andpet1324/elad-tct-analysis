@@ -366,8 +366,8 @@ class XScan(BaseAnalysis):
                 # And left
                 tot_l = q[[ch, ch+1]].sum(axis=1, min_count=2)
                 fl = q[ch+1] / tot_l
-                s_c2 = e[ch] ** 2
-                s_side2 = e[ch + 1] ** 2
+                s_c2 = e[ch + 1] ** 2   # the channel in the numerator is ch+1 here
+                s_side2 = e[ch] ** 2
                 var = ((1 - fl) ** 2 * s_c2 + fl ** 2 * s_side2) / tot_l ** 2
                 fpitch_l = fl[pitch_mask]
                 varpitch_l = var[pitch_mask]
@@ -378,6 +378,7 @@ class XScan(BaseAnalysis):
 
                 # THIS IS THE ONLY FRACTION WE WANT TO LOOK AT!
                 fpitch = fpitch_r
+                varpitch = varpitch_r
 
                 ax_pitch.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
                                   color=colors[ch])
