@@ -320,6 +320,7 @@ class XScan(BaseAnalysis):
             fig_extr, ax_extr = plt.subplots(1,1)
             cmap = plt.get_cmap("turbo", len(active))   # discrete: one colour per channel
             colors = {}
+            contr_r, contr_l, contr_t = [], [], []   # points of all channels, averaged after the loop
             for i, ch in enumerate(active):
                 colors[ch] = cmap(i)
                 # The channel and the neighbour on each side
@@ -357,8 +358,7 @@ class XScan(BaseAnalysis):
                 var = ((1 - fr) ** 2 * s_c2 + fr ** 2 * s_side2) / tot_r ** 2
                 fpitch_r = fr[pitch_mask]
                 varpitch_r = var[pitch_mask]
-                ax_contr.errorbar(xpitch, 100*fpitch_r, yerr=100*np.sqrt(varpitch_r), xerr=xe / self.cfg.pitch, 
-                                  color=colors[ch], fmt="--o")
+                contr_r.append(pd.DataFrame({"u": xpitch, "y": 100*fpitch_r.to_numpy()}))
 
                 # And left
                 tot_l = q[[ch, ch-1]].sum(axis=1, min_count=2)
@@ -368,12 +368,10 @@ class XScan(BaseAnalysis):
                 var = ((1 - fl) ** 2 * s_c2 + fl ** 2 * s_side2) / tot_l ** 2
                 fpitch_l = fl[pitch_mask]
                 varpitch_l = var[pitch_mask]
-                ax_contr.errorbar(xpitch, 100*fpitch_l, yerr=100*np.sqrt(varpitch_l), xerr=xe / self.cfg.pitch, 
-                                  color=colors[ch], fmt="-.x")
+                contr_l.append(pd.DataFrame({"u": xpitch, "y": 100*fpitch_l.to_numpy()}))
 
                 fpitch = fpitch + fpitch_l
-                ax_contr.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
-                                  color=colors[ch])
+                contr_t.append(pd.DataFrame({"u": xpitch, "y": 100*fpitch.to_numpy()}))
 
                 ax_pitch.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
                                   color=colors[ch])
@@ -467,6 +465,26 @@ class XScan(BaseAnalysis):
             ax_eta.set_xlabel("Position in x [mm]")
             ax_eta.set_ylabel("Charge fraction [%]")
             fig_eta.savefig(outdir / "eta_function.png", dpi=150)
+
+            # Mean over the channels, in bins of the position in the pitch (20 bins from 0 to 1)
+            d_r = pd.concat(contr_r).dropna()
+            d_r["bin"] = pd.cut(d_r["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
+            g_r = d_r.groupby("bin")
+            ax_contr.errorbar(g_r["u"].mean(), g_r["y"].mean(), yerr=g_r["y"].std() / np.sqrt(g_r["y"].count()),
+                              fmt="--o", label="Right channel")
+
+            d_l = pd.concat(contr_l).dropna()
+            d_l["bin"] = pd.cut(d_l["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
+            g_l = d_l.groupby("bin")
+            ax_contr.errorbar(g_l["u"].mean(), g_l["y"].mean(), yerr=g_l["y"].std() / np.sqrt(g_l["y"].count()),
+                              fmt="-.x", label="Left channel")
+
+            d_t = pd.concat(contr_t).dropna()
+            d_t["bin"] = pd.cut(d_t["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
+            g_t = d_t.groupby("bin")
+            ax_contr.errorbar(g_t["u"].mean(), g_t["y"].mean(), yerr=g_t["y"].std() / np.sqrt(g_t["y"].count()),
+                              fmt="-", label="Total")
+            ax_contr.legend(fontsize="small", framealpha=0.8)
 
             ax_contr.set_xlabel("Pitch")
             ax_contr.set_ylabel("Charge fraction [%]")
