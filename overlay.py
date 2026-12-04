@@ -96,26 +96,41 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
     plt.close(fig)
 
 
-def overlay_pitch(scans: list[XScan], labels: list[str], path: pathlib.Path, mean: bool = False) -> None:
+def overlay_pitch(scans: list[XScan], labels: list[str], path: pathlib.Path, mean: bool = False,
+                  normalize: bool = False) -> None:
     """The shifted eta in one pitch (0 at the channel, 1 at the next channel) of both datasets, as in the
-    x-scan, one colour per dataset. All channels of a dataset, or with mean the mean over the channels in
-    20 bins of the position, with the standard error of the mean as the error"""
+    x-scan, one colour per dataset. Solid is the charge fraction of the channel, dash-dotted the charge
+    fraction of the right channel (100 % minus the first). All channels of a dataset, or with mean the
+    mean over the channels in 20 bins of the position, with the standard error of the mean as the error.
+    With normalize each channel is scaled so that its smallest fraction is 0 and its largest 100 %."""
     fig, ax = plt.subplots(1, 1)
     for scan, label, color in zip(scans, labels, COLORS):
-        d = scan.eta_pitch["raw"]
+        d = scan.eta_pitch["raw"].dropna(subset=["u", "y"]).copy()
+        if normalize:
+            low, high = d.groupby("ch")["y"].transform("min"), d.groupby("ch")["y"].transform("max")
+            d["y"] = 100 * (d["y"] - low) / (high - low)
+            d["var"] = d["var"] * (100 / (high - low)) ** 2
+        d["y_right"] = 100 - d["y"]   # the right channel has the rest of the charge of the pair, same error
         if mean:
-            d = d.dropna(subset=["u", "y"]).copy()
             d["bin"] = pd.cut(d["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
             g = d.groupby("bin")
-            ax.errorbar(g["u"].mean(), g["y"].mean(), yerr=g["y"].std() / np.sqrt(g["y"].count()),
-                        fmt="-o", ms=4, color=color, label=label)
+            err = g["y"].std() / np.sqrt(g["y"].count())
+            ax.errorbar(g["u"].mean(), g["y"].mean(), yerr=err, fmt="-o", ms=4, color=color, label=label)
+            ax.errorbar(g["u"].mean(), g["y_right"].mean(), yerr=err, fmt="-.o", ms=4, color=color,
+                        label=f"{label}, right channel")
         else:
             for i, (ch, g) in enumerate(d.groupby("ch")):
                 ax.errorbar(g["u"], g["y"], yerr=np.sqrt(g["var"]), xerr=g["xerr"], color=color,
                             label=label if i == 0 else None)
+                ax.errorbar(g["u"], g["y_right"], yerr=np.sqrt(g["var"]), xerr=g["xerr"], color=color, ls="-.",
+                            label=f"{label}, right channel" if i == 0 else None)
+    # Theoretical optimum, linear charge sharing: the channel falls from 100 % to 0, the right channel rises
+    ax.plot([0, 1], [100, 0], "k--", lw=1, label="Theoretical optimum")
+    ax.plot([0, 1], [0, 100], "k--", lw=1)
     ax.set_xlabel("Pitch")
     ax.set_ylabel("Charge fraction [%]")
-    ax.set_title(scans[0].tag_title("Charge fraction between a channel and the next, shifted" + (", mean" if mean else "")))
+    ax.set_title(scans[0].tag_title("Charge fraction between a channel and the next, shifted"
+                                    + (", normalized" if normalize else "") + (", mean" if mean else "")))
     ax.legend(fontsize="small", framealpha=0.8)
     fig.savefig(path, dpi=150)
     plt.close(fig)
@@ -143,8 +158,10 @@ def main() -> None:
     # The shifted eta in one pitch, all channels and the mean over the channels. Only the uncorrected data,
     # not the angle corrected
     if all("raw" in scan.eta_pitch for scan in scans):
-        overlay_pitch(scans, [label_a, label_b], outdir / "eta_pitch_shifted_overlay.png")
-        overlay_pitch(scans, [label_a, label_b], outdir / "eta_pitch_shifted_overlay_mean.png", mean=True)
+        for normalize in (False, True):
+            name = "eta_pitch_shifted_overlay" + ("_normalized" if normalize else "")
+            overlay_pitch(scans, [label_a, label_b], outdir / f"{name}.png", normalize=normalize)
+            overlay_pitch(scans, [label_a, label_b], outdir / f"{name}_mean.png", mean=True, normalize=normalize)
     else:
         print("No shifted eta in both datasets, skipping")
 
