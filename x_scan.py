@@ -310,13 +310,17 @@ class XScan(BaseAnalysis):
             vis = [(ch, x) for ch, x in pos.items() if self.cfg.xmin <= x <= self.cfg.xmax]
             frac = {}
             err_frac = {}
+            fig_eta, ax_eta = plt.subplots(1,1)
             fig_pitch, ax_pitch = plt.subplots(1,1)
             fig_p50, ax_p50 = plt.subplots(1,1)
             fig_shift, ax_shift = plt.subplots(1,1)
             fig_norm, ax_norm = plt.subplots(1,1)
             fig_res, ax_res = plt.subplots(1,1)
             fig_extr, ax_extr = plt.subplots(1,1)
-            for ch in active:
+            cmap = plt.get_cmap("turbo", len(active))   # discrete: one colour per channel
+            colors = {}
+            for i, ch in enumerate(active):
+                colors[ch] = cmap(i)
                 # The channel and the neighbour on each side
                 q = charge.reindex(columns=[ch - 1, ch, ch + 1])
                 e = charge_err.reindex(columns=[ch - 1, ch, ch + 1])
@@ -326,7 +330,8 @@ class XScan(BaseAnalysis):
                 neighbour = q[ch + 1].where(right, q[ch - 1])
                 neighbour_err = e[ch + 1].where(right, e[ch - 1])
 
-                s = q[ch] + neighbour          # NaN if the neighbour is missing
+                s_right = q[ch] + neighbour
+                s = q.sum(axis=1, min_count=3) # Total
                 f = q[ch] / s
                 near = (f.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
                 f = f.where(near.to_numpy())
@@ -336,8 +341,11 @@ class XScan(BaseAnalysis):
                 s_side2 = neighbour_err ** 2
                 var = ((1 - f) ** 2 * s_c2 + f ** 2 * s_side2) / s ** 2
 
-                frac[ch] = f
-                err_frac[ch] = np.sqrt(var)
+                ax_eta.errorbar(f.index, 100*f, yerr=100*np.sqrt(var), xerr=xerr, 
+                                color=colors[ch])
+                f_r = q[ch] / s_right
+                ax_eta.errorbar(f_r.index, 100*f_r, yerr=100*np.sqrt(var), xerr=xerr, 
+                                color=colors[ch])
 
                 # Plot only in one pitch
                 xpitch = (f.index - pos[ch]) / self.cfg.pitch
@@ -427,8 +435,18 @@ class XScan(BaseAnalysis):
             # Kept for overlay.py
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
-            plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
-                          self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
+            # plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
+            #               self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
+            ax_top = ax_eta.twiny()
+            ax_top.set_title(title)   # on the top axis, so it sits above the channel labels whatever their size
+            ax_top.set_xlim(ax_eta.get_xlim())
+            ax_top.set_xticks([x for _, x in visible])
+            ax_top.set_xticklabels([str(int(ch)) for ch, _ in visible])
+            ax_top.tick_params(axis="x", labelrotation=90, labelsize="x-small")
+            ax_top.set_xlabel("Channel")
+            ax_eta.set_xlabel("Position in x [mm]")
+            ax_eta.set_ylabel("Charge fraction [%]")
+            fig_eta.savefig(outdir / "eta_function.png", dpi=150)
 
             ax_pitch.set_xlabel("Pitch")
             ax_pitch.set_ylabel("Charge fraction [%]")
