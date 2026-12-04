@@ -325,27 +325,27 @@ class XScan(BaseAnalysis):
                 q = charge.reindex(columns=[ch - 1, ch, ch + 1])
                 e = charge_err.reindex(columns=[ch - 1, ch, ch + 1])
 
-                # Right of the channel the fraction is Q_c / (Q_c + Q_c+1), left of it Q_c / (Q_c-1 + Q_c)
-                right = (q.index.to_numpy() - pos[ch]) >= 0
-                neighbour = q[ch + 1].where(right, q[ch - 1])
-                neighbour_err = e[ch + 1].where(right, e[ch - 1])
+                # Each of the three channels' share of the total, and the error of the share
+                xe = xerr[ch] if isinstance(xerr, dict) else xerr
+                total = q.sum(axis=1, min_count=3)           # Q_c-1 + Q_c + Q_c+1, NaN if one is missing
+                near = (total.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
 
-                s_right = q[ch] + neighbour
-                s = q.sum(axis=1, min_count=3) # Total
-                f = q[ch] / s
-                near = (f.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
-                f = f.where(near.to_numpy())
+                def share(i):
+                    g = q[i] / total
+                    others = sum(e[j] ** 2 for j in (ch - 1, ch, ch + 1) if j != i)   # variance of the other two
+                    var_g = ((1 - g) ** 2 * e[i] ** 2 + g ** 2 * others) / total ** 2
+                    return g.where(near.to_numpy()), var_g.where(near.to_numpy())
 
-                # Error on f = Q_c / (Q_c + Q_n), uncorrelated per-channel errors
-                s_c2 = e[ch] ** 2
-                s_side2 = neighbour_err ** 2
-                var = ((1 - f) ** 2 * s_c2 + f ** 2 * s_side2) / s ** 2
+                f, var = share(ch)                 # the channel itself, the eta used below
+                f_left, var_left = share(ch - 1)
+                f_right, var_right = share(ch + 1)
+                frac[ch] = f
+                err_frac[ch] = np.sqrt(var)
 
-                ax_eta.errorbar(f.index, 100*f, yerr=100*np.sqrt(var), xerr=xerr, 
-                                color=colors[ch])
-                f_r = q[ch] / s_right
-                ax_eta.errorbar(f_r.index, 100*f_r, yerr=100*np.sqrt(var), xerr=xerr, 
-                                color=colors[ch])
+                # Solid: the channel, dotted: the left neighbour, dashed: the right neighbour
+                for g, g_var, style in ((f, var, "-"), (f_left, var_left, ":"), (f_right, var_right, "--")):
+                    ax_eta.errorbar(g.index, 100 * g, yerr=100 * np.sqrt(g_var), xerr=xe,
+                                    color=colors[ch], ls=style)
 
                 # Plot only in one pitch
                 xpitch = (f.index - pos[ch]) / self.cfg.pitch
@@ -437,6 +437,10 @@ class XScan(BaseAnalysis):
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
             # plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
             #               self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
+            ax_eta.plot([], [], "k-", label="Channel")
+            ax_eta.plot([], [], "k:", label="Left neighbour")
+            ax_eta.plot([], [], "k--", label="Right neighbour")
+            ax_eta.legend(fontsize="small", framealpha=0.8)
             ax_top = ax_eta.twiny()
             ax_top.set_title(title)   # on the top axis, so it sits above the channel labels whatever their size
             ax_top.set_xlim(ax_eta.get_xlim())
