@@ -311,6 +311,7 @@ class XScan(BaseAnalysis):
             frac = {}
             err_frac = {}
             fig_eta, ax_eta = plt.subplots(1,1)
+            fig_contr, ax_contr = plt.subplots(1,1)
             fig_pitch, ax_pitch = plt.subplots(1,1)
             fig_p50, ax_p50 = plt.subplots(1,1)
             fig_shift, ax_shift = plt.subplots(1,1)
@@ -324,44 +325,65 @@ class XScan(BaseAnalysis):
                 # The channel and the neighbour on each side
                 q = charge.reindex(columns=[ch - 1, ch, ch + 1])
                 e = charge_err.reindex(columns=[ch - 1, ch, ch + 1])
-
-                # Each of the three channels' share of the total, and the error of the share
                 xe = xerr[ch] if isinstance(xerr, dict) else xerr
-                total = q.sum(axis=1, min_count=3)           # Q_c-1 + Q_c + Q_c+1, NaN if one is missing
-                near = (total.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
 
-                def share(i):
-                    g = q[i] / total
-                    others = sum(e[j] ** 2 for j in (ch - 1, ch, ch + 1) if j != i)   # variance of the other two
-                    var_g = ((1 - g) ** 2 * e[i] ** 2 + g ** 2 * others) / total ** 2
-                    return g.where(near.to_numpy()), var_g.where(near.to_numpy())
+                # Plot total charge contribution
+                total = q.sum(axis=1, min_count=3)
+                f = q[ch] / total
+                near = (f.index.to_series() - pos[ch]).abs() < 1.5*self.cfg.pitch
+                f = f.where(near.to_numpy())
+                # Error on f = Q_c / (Q_l + Q_c + Q_r), uncorrelated per-channel errors
+                s_c2 = e[ch] ** 2
+                s_side2 = e[ch - 1] ** 2 + e[ch + 1] ** 2
+                var = ((1 - f) ** 2 * s_c2 + f ** 2 * s_side2) / total ** 2
 
-                f, var = share(ch)                 # the channel itself, the eta used below
-                f_left, var_left = share(ch - 1)
-                f_right, var_right = share(ch + 1)
-                frac[ch] = f
-                err_frac[ch] = np.sqrt(var)
+                ax_eta.errorbar(f.index, 100 * f, yerr=100 * np.sqrt(var), xerr=xe,
+                                color=colors[ch])
 
-                # Solid: the channel, dotted: the left neighbour, dashed: the right neighbour
-                for g, g_var, style in ((f, var, "-"), (f_left, var_left, ":"), (f_right, var_right, "--")):
-                    ax_eta.errorbar(g.index, 100 * g, yerr=100 * np.sqrt(g_var), xerr=xe,
-                                    color=colors[ch], ls=style)
-
-                # Plot only in one pitch
+                # Plot total only in one pitch
                 xpitch = (f.index - pos[ch]) / self.cfg.pitch
                 pitch_mask = (xpitch >= 0) & (xpitch <= 1)
                 xpitch = xpitch[pitch_mask]
                 fpitch = f[pitch_mask]
                 varpitch = var[pitch_mask]
-                xe = xerr[ch] if isinstance(xerr, dict) else xerr
-                ax_pitch.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
+                # ax_contr.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
+                #                   color=colors[ch])
+
+                # Now plot contribution from right channel
+                tot_r = q[[ch, ch+1]].sum(axis=1, min_count=2)
+                fr = q[ch+1] / tot_r
+                s_c2 = e[ch] ** 2
+                s_side2 = e[ch + 1] ** 2
+                var = ((1 - fr) ** 2 * s_c2 + fr ** 2 * s_side2) / tot_r ** 2
+                fpitch_r = fr[pitch_mask]
+                varpitch_r = var[pitch_mask]
+                ax_contr.errorbar(xpitch, 100*fpitch_r, yerr=100*np.sqrt(varpitch_r), xerr=xe / self.cfg.pitch, 
+                                  color=colors[ch], fmt="--o")
+
+                # And left
+                tot_l = q[[ch, ch-1]].sum(axis=1, min_count=2)
+                fl = q[ch-1] / tot_l
+                s_c2 = e[ch] ** 2
+                s_side2 = e[ch - 1] ** 2
+                var = ((1 - fl) ** 2 * s_c2 + fl ** 2 * s_side2) / tot_l ** 2
+                fpitch_l = fl[pitch_mask]
+                varpitch_l = var[pitch_mask]
+                ax_contr.errorbar(xpitch, 100*fpitch_l, yerr=100*np.sqrt(varpitch_l), xerr=xe / self.cfg.pitch, 
+                                  color=colors[ch], fmt="-.x")
+
+                fpitch = fpitch + fpitch_l
+                ax_contr.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
+                                  color=colors[ch])
+
+                ax_pitch.errorbar(xpitch, 100*fpitch, yerr=100*np.sqrt(varpitch), xerr=xe / self.cfg.pitch, 
+                                  color=colors[ch])
 
                 # Find where the slope intersects with 50%
                 # Select and fit a few values close to 50%
                 if fpitch.empty:
                     continue
 
-                near = (fpitch - 0.5).abs() < (fpitch.max() - fpitch.min()) / 8
+                near = (fpitch - 0.5).abs() < (fpitch.max() - fpitch.min()) / 4
                 # ax_pitch.errorbar(xpitch[near], 100*fpitch[near], yerr=100*np.sqrt(varpitch[near]), xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
                 if near.sum() < 3:
                     print(f"Ch {ch}: only {near.sum()} points near 50 %, skipping the fit")
@@ -382,7 +404,7 @@ class XScan(BaseAnalysis):
                 d = np.array([-p50 / m, -1 / m])
                 p50_err = np.sqrt(d @ pcov @ d)
                 diff = p50-0.5
-                ax_p50.errorbar(ch, diff, yerr=p50_err, fmt="o", ms=5)
+                ax_p50.errorbar(ch, diff, yerr=p50_err, color=colors[ch])
 
                 # Move the distribution to be centered
                 # Redo the mask because previously masked data
@@ -390,10 +412,10 @@ class XScan(BaseAnalysis):
                 xshift = ((f.index - pos[ch]) / self.cfg.pitch) - diff
                 shift_mask = (xshift >= 0) & (xshift <= 1)
                 xshift = xshift[shift_mask]
-                fpitch = f[shift_mask]
+                fpitch = f[shift_mask] + fl[shift_mask]
                 varpitch = var[shift_mask]
                 ax_shift.errorbar(xshift, 100 * fpitch, yerr=100 * np.sqrt(varpitch),
-                                xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
+                                xerr=xe / self.cfg.pitch, color=colors[ch])
 
                 # Now we look at asymmetries in x and y
                 # Plot difference from ideal line.
@@ -402,13 +424,13 @@ class XScan(BaseAnalysis):
                 fnorm = (fpitch - low) / (high - low)
                 fnorm_err = np.sqrt(varpitch) / (high - low)
                 ax_norm.errorbar(xshift, 100*fnorm, yerr=100*fnorm_err,
-                                xerr=xe / self.cfg.pitch, fmt="-o", ms=5)
+                                xerr=xe / self.cfg.pitch, color=colors[ch])
 
                 # Now take the residual from optimum
                 ideal = 100 * (1 - xshift)
                 residual = 100 * fpitch - ideal
                 ax_res.errorbar(xshift, residual, yerr=100 * np.sqrt(varpitch), 
-                                xerr=xe / self.cfg.pitch, fmt="o", ms=5)
+                                xerr=xe / self.cfg.pitch, color=colors[ch])
 
                 # Select left and right of p/2
                 # and get the extremi
@@ -425,21 +447,15 @@ class XScan(BaseAnalysis):
                 right_x = xshift[right][ir]
                 right_err = np.sqrt(varpitch[right]).iloc[ir]
                 ax_extr.errorbar(left_x, left_extremum, yerr=100 * left_err, 
-                                xerr=xe / self.cfg.pitch, fmt="o", ms=5)
+                                xerr=xe / self.cfg.pitch, color=colors[ch])
                 ax_extr.errorbar(right_x, right_extremum, yerr=100 * right_err, 
-                                xerr=xe / self.cfg.pitch, fmt="o", ms=5)
+                                xerr=xe / self.cfg.pitch, color=colors[ch])
 
 
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
-            # Kept for overlay.py
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
-            # plot_adc(100 * frac, 100 * err_frac, active, vis, self.tag_title(title), outdir / "eta-function.png",
-            #               self.cfg.xmin, self.cfg.xmax, ylabel="Charge fraction [%]", xerr=xerr)
-            ax_eta.plot([], [], "k-", label="Channel")
-            ax_eta.plot([], [], "k:", label="Left neighbour")
-            ax_eta.plot([], [], "k--", label="Right neighbour")
             ax_eta.legend(fontsize="small", framealpha=0.8)
             ax_top = ax_eta.twiny()
             ax_top.set_title(title)   # on the top axis, so it sits above the channel labels whatever their size
@@ -451,6 +467,11 @@ class XScan(BaseAnalysis):
             ax_eta.set_xlabel("Position in x [mm]")
             ax_eta.set_ylabel("Charge fraction [%]")
             fig_eta.savefig(outdir / "eta_function.png", dpi=150)
+
+            ax_contr.set_xlabel("Pitch")
+            ax_contr.set_ylabel("Charge fraction [%]")
+            ax_contr.set_title(title)
+            fig_contr.savefig(outdir / "eta_pitch_contributions.png", dpi=150)
 
             ax_pitch.set_xlabel("Pitch")
             ax_pitch.set_ylabel("Charge fraction [%]")
