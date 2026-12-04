@@ -27,6 +27,9 @@ class XScan(BaseAnalysis):
         # The eta functions are kept here for overlay.py: "raw", "corrected" (angle) and the same with
         # "_offset" (eta = 0.5 offset correction) -> (eta in %, error, visible channels, xerr, channel positions)
         self.eta = {}
+        # The shifted eta of every channel in one pitch, for overlay.py: "raw" or "corrected" -> table with the
+        # columns ch, u (position in pitches), y (eta in %), var (variance of y) and xerr (in pitches)
+        self.eta_pitch = {}
         # Define subdirs
         fitdir = isdir(self.plotdir / "fits")
         fitcorr = isdir(fitdir / "correction")
@@ -321,6 +324,7 @@ class XScan(BaseAnalysis):
             cmap = plt.get_cmap("turbo", len(active))   # discrete: one colour per channel
             colors = {}
             contr_r, contr_l, contr_t = [], [], []   # points of all channels, averaged after the loop
+            shifted = []   # the shifted eta of each channel, for overlay.py
             for i, ch in enumerate(active):
                 colors[ch] = cmap(i)
                 # The channel and the neighbour on each side
@@ -354,6 +358,7 @@ class XScan(BaseAnalysis):
                 s_c2 = e[ch] ** 2
                 s_side2 = e[ch + 1] ** 2
                 var = ((1 - fr) ** 2 * s_c2 + fr ** 2 * s_side2) / tot_r ** 2
+                var_r = var
                 fpitch_r = fr[pitch_mask]
                 varpitch_r = var[pitch_mask]
                 contr_r.append(pd.DataFrame({"u": xpitch, "y": 100*fpitch_r.to_numpy()}))
@@ -415,6 +420,8 @@ class XScan(BaseAnalysis):
                 varpitch = var[shift_mask]
                 ax_shift.errorbar(xshift, 100 * fpitch, yerr=100 * np.sqrt(varpitch),
                                 xerr=xe / self.cfg.pitch, color=colors[ch])
+                shifted.append(pd.DataFrame({"ch": ch, "u": xshift, "y": 100 * fpitch.to_numpy(),
+                                             "var": 1e4 * var_r[shift_mask].to_numpy(), "xerr": xe / self.cfg.pitch}))
 
                 # Now we look at asymmetries in x and y
                 # Plot difference from ideal line.
@@ -454,6 +461,8 @@ class XScan(BaseAnalysis):
             frac = pd.DataFrame(frac)
             err_frac = pd.DataFrame(err_frac)
             self.eta["corrected" if outdir == adccorr else "raw"] = (100 * frac, 100 * err_frac, vis, xerr, pos)
+            if shifted:
+                self.eta_pitch["corrected" if outdir == adccorr else "raw"] = pd.concat(shifted)
             title = title0 + rf", $\eta$ neighbours = $\pm${self.cfg.eta_neighbours}"
             ax_eta.legend(fontsize="small", framealpha=0.8)
             ax_top = ax_eta.twiny()

@@ -96,6 +96,31 @@ def overlay_eta(scans: list[XScan], labels: list[str], key: str, path: pathlib.P
     plt.close(fig)
 
 
+def overlay_pitch(scans: list[XScan], labels: list[str], path: pathlib.Path, mean: bool = False) -> None:
+    """The shifted eta in one pitch (0 at the channel, 1 at the next channel) of both datasets, as in the
+    x-scan, one colour per dataset. All channels of a dataset, or with mean the mean over the channels in
+    20 bins of the position, with the standard error of the mean as the error"""
+    fig, ax = plt.subplots(1, 1)
+    for scan, label, color in zip(scans, labels, COLORS):
+        d = scan.eta_pitch["raw"]
+        if mean:
+            d = d.dropna(subset=["u", "y"]).copy()
+            d["bin"] = pd.cut(d["u"], np.linspace(0, 1, 21), labels=False, include_lowest=True)
+            g = d.groupby("bin")
+            ax.errorbar(g["u"].mean(), g["y"].mean(), yerr=g["y"].std() / np.sqrt(g["y"].count()),
+                        fmt="-o", ms=4, color=color, label=label)
+        else:
+            for i, (ch, g) in enumerate(d.groupby("ch")):
+                ax.errorbar(g["u"], g["y"], yerr=np.sqrt(g["var"]), xerr=g["xerr"], color=color,
+                            label=label if i == 0 else None)
+    ax.set_xlabel("Pitch")
+    ax.set_ylabel("Charge fraction [%]")
+    ax.set_title(scans[0].tag_title("Charge fraction between a channel and the next, shifted" + (", mean" if mean else "")))
+    ax.legend(fontsize="small", framealpha=0.8)
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+
+
 def main() -> None:
     argv = sys.argv[1:]
     zoom = None
@@ -115,16 +140,13 @@ def main() -> None:
     for scan in scans:
         scan.run()   # the eta functions are stored in scan.eta by plot()
 
-    # Raw, and angle corrected (in the folder angle_corrected)
-    names = {"raw": "eta_overlay", "corrected": "eta_overlay"}
-    for key, name in names.items():
-        if all(key in scan.eta for scan in scans):
-            folder = isdir(outdir / "angle_corrected") if key == "corrected" else outdir
-            overlay_eta(scans, [label_a, label_b], key, folder / f"{name}{suffix}.png", zoom=zoom)
-            overlay_eta(scans, [label_a, label_b], key, folder / f"{name}_normalized{suffix}.png",
-                        normalize=True, zoom=zoom)
-        else:
-            print(f"No {key} eta function in both datasets, skipping")
+    # The shifted eta in one pitch, all channels and the mean over the channels. Only the uncorrected data,
+    # not the angle corrected
+    if all("raw" in scan.eta_pitch for scan in scans):
+        overlay_pitch(scans, [label_a, label_b], outdir / "eta_pitch_shifted_overlay.png")
+        overlay_pitch(scans, [label_a, label_b], outdir / "eta_pitch_shifted_overlay_mean.png", mean=True)
+    else:
+        print("No shifted eta in both datasets, skipping")
 
 
 if __name__ == "__main__":
